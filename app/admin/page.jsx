@@ -4,9 +4,13 @@
 
 // Auth kommt gleich
 // Supabase-Login folgt im nächsten Schritt
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { createClient } from "@supabase/supabase-js";
 
-
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+);
 const demoOrders = [
   { id: 1042, type: "Im Laden", detail: "Tisch 7", items: "3 × Döner", status: "Neu" },
   { id: 1043, type: "Abholung", detail: "Abholung", items: "2 × Lahmacun", status: "In Zubereitung" },
@@ -15,7 +19,40 @@ const demoOrders = [
 
 export default function AdminPage() {
   const [orders, setOrders] = useState(demoOrders);
+const [verified, setVerified] = useState(false);
 
+useEffect(() => {
+  let active = true;
+
+  function login() {
+    if (active) {
+      setVerified(false);
+      window.location.replace("/login");
+    }
+  }
+
+  const { data: { subscription } } =
+    supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") login();
+    });
+
+  supabase.auth.getUser()
+    .then(({ data, error }) => {
+      if (!active) return;
+      if (error || !data?.user) return login();
+      setVerified(true);
+    })
+    .catch(login);
+
+  return () => {
+    active = false;
+    subscription.unsubscribe();
+  };
+}, []);
+
+if (!verified) {
+  return <p>Anmeldung wird geprüft…</p>;
+}
   function updateStatus(id) {
     setOrders((previous) =>
       previous.map((order) => {
