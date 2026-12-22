@@ -8,7 +8,7 @@ const MAX_KM = 7;
 
 async function koordinaten(adresse, apiKey) {
   const url = new URL(
-    "https://api.heigit.org/geocode/search"
+    "https://api.heigit.org/pelias/v1/search"
   );
 
   url.searchParams.set("api_key", apiKey);
