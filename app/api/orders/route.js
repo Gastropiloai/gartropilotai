@@ -1,4 +1,3 @@
-
 import { createClient } from "@supabase/supabase-js";
 
 export async function POST(request) {
@@ -14,19 +13,35 @@ export async function POST(request) {
     }
 
     const supabase = createClient(supabaseUrl, supabaseKey);
-
     const body = await request.json();
+
+    const { data: restaurant, error: restaurantError } =
+      await supabase
+        .from("restaurants")
+        .select("id")
+        .eq("slug", "doener-point")
+        .eq("active", true)
+        .single();
+
+    if (restaurantError || !restaurant) {
+      return Response.json(
+        { error: "Restaurant nicht verfügbar" },
+        { status: 503 }
+      );
+    }
 
     const { data, error } = await supabase
       .from("orders")
       .insert([{
+        restaurant_id: restaurant.id,
         order_type: body.order_type,
         table_number: body.table_number ?? null,
         items: body.items,
         total_amount: body.total_amount,
         status: "Neu",
         customer_name: body.customer_name ?? null,
-        customer_phone: body.customer_phone ?? null
+        customer_phone: body.customer_phone ?? null,
+        notes: body.notes ?? null
       }])
       .select("id")
       .single();
