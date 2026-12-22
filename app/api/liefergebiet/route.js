@@ -8,7 +8,7 @@ const MAX_KM = 7;
 
 async function koordinaten(adresse, apiKey) {
   const url = new URL(
-    "https://api.openrouteservice.org/geocode/search"
+    "https://api.heigit.org/geocode/search"
   );
 
   url.searchParams.set("api_key", apiKey);
