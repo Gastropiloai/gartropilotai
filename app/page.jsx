@@ -420,7 +420,11 @@ try {
       })),
       total_amount: gesamtpreis,
       customer_name: name,
-      customer_phone: telefon
+      customer_phone: telefon,
+delivery_address: lieferung
+  ? `${strasse}, ${plz} ${ort}`
+  : null,
+notes: hinweis
     })
   });
 
