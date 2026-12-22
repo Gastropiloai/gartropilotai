@@ -68,7 +68,7 @@ export async function POST(request) {
     }
 
     const response = await fetch(
-      "https://api.openrouteservice.org/v2/directions/driving-car",
+      "https://api.heigit.org/openrouteservice/v2/directions/driving-car",
       {
         method: "POST",
         headers: {
