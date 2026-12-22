@@ -1,9 +1,5 @@
-
 "use client";
 
-
-// Auth kommt gleich
-// Supabase-Login folgt im nächsten Schritt
 import { useState, useEffect } from "react";
 import { createClient } from "@supabase/supabase-js";
 
@@ -11,91 +7,215 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 );
-const demoOrders = [
-  { id: 1042, type: "Im Laden", detail: "Tisch 7", items: "3 × Döner", status: "Neu" },
-  { id: 1043, type: "Abholung", detail: "Abholung", items: "2 × Lahmacun", status: "In Zubereitung" },
-  { id: 1044, type: "Lieferung", detail: "Lieferung", items: "1 × Döner, 1 × Pommes", status: "Abholbereit" }
-];
+
+const nextStatus = {
+  Neu: "In Zubereitung",
+  "In Zubereitung": "Abholbereit",
+  Abholbereit: "Abgeschlossen"
+};
 
 export default function AdminPage() {
-  const [orders, setOrders] = useState(demoOrders);
-const [verified, setVerified] = useState(false);
+  const [orders, setOrders] = useState([]);
+  const [verified, setVerified] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-useEffect(() => {
-  let active = true;
+  async function loadOrders() {
+    setLoading(true);
+    setError("");
 
-  function login() {
-    if (active) {
-      setVerified(false);
+    const { data, error } = await supabase
+      .from("orders")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setError(error.message);
+      setOrders([]);
+    } else {
+      setOrders(data || []);
+    }
+
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    let active = true;
+
+    async function initialize() {
+      const { data, error } =
+        await supabase.auth.getUser();
+
+      if (!active) return;
+
+      if (error || !data?.user) {
+        window.location.replace("/login");
+        return;
+      }
+
+      setVerified(true);
+      await loadOrders();
+    }
+
+    initialize();
+
+    const { data: { subscription } } =
+      supabase.auth.onAuthStateChange((event) => {
+        if (event === "SIGNED_OUT") {
+          setOrders([]);
+          setVerified(false);
+          window.location.replace("/login");
+        }
+      });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  async function updateStatus(order) {
+    const status = nextStatus[order.status];
+    if (!status || busy) return;
+
+    setBusy(true);
+    setError("");
+
+    const { data, error } = await supabase
+      .from("orders")
+      .update({ status })
+      .eq("id", order.id)
+      .eq("status", order.status)
+      .select("id, status")
+      .single();
+
+    if (error) {
+      setError(error.message);
+    } else {
+      setOrders(previous =>
+        previous.map(item =>
+          item.id === data.id
+            ? { ...item, status: data.status }
+            : item
+        )
+      );
+    }
+
+    setBusy(false);
+  }
+
+  async function logout() {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      setError(error.message);
+    } else {
       window.location.replace("/login");
     }
   }
 
-  const { data: { subscription } } =
-    supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") login();
+  function money(value) {
+    return Number(value || 0).toLocaleString("de-DE", {
+      style: "currency",
+      currency: "EUR"
     });
+  }
 
-  supabase.auth.getUser()
-    .then(({ data, error }) => {
-      if (!active) return;
-      if (error || !data?.user) return login();
-      setVerified(true);
-    })
-    .catch(login);
-
-  return () => {
-    active = false;
-    subscription.unsubscribe();
-  };
-}, []);
-
-if (!verified) {
-  return <p>Anmeldung wird geprüft…</p>;
-}
-  function updateStatus(id) {
-    setOrders((previous) =>
-      previous.map((order) => {
-        if (order.id !== id) return order;
-
-        const next = {
-          Neu: "In Zubereitung",
-          "In Zubereitung": "Abholbereit",
-          Abholbereit: "Abgeschlossen"
-        };
-
-        return {
-          ...order,
-          status: next[order.status] || order.status
-        };
-      })
-    );
+  if (!verified) {
+    return <p>Anmeldung wird geprüft...</p>;
   }
 
   return (
-    <main style={{ padding: 24, fontFamily: "Arial, sans-serif", maxWidth: 900, margin: "auto" }}>
+    <main style={{
+      padding: 24,
+      fontFamily: "Arial, sans-serif",
+      maxWidth: 900,
+      margin: "auto"
+    }}>
       <h1>GastroPilot AI</h1>
       <h2>Bestellverwaltung</h2>
-      <p>Demo – noch keine echten Bestellungen</p>
 
-      {orders.map((order) => (
-        <section
-          key={order.id}
-          style={{
-            border: "1px solid #ddd",
-            borderRadius: 12,
-            padding: 18,
-            marginBottom: 16
-          }}
-        >
+      <p>Bestellungen: {orders.length}</p>
+
+      <button onClick={loadOrders} disabled={loading || busy}>
+        Aktualisieren
+      </button>
+
+      {" "}
+
+      <button onClick={logout}>
+        Abmelden
+      </button>
+
+      {error && (
+        <p style={{ color: "red" }}>
+          Fehler: {error}
+        </p>
+      )}
+
+      {loading && <p>Bestellungen werden geladen...</p>}
+
+      {!loading && !error && orders.length === 0 && (
+        <p>Keine Bestellungen vorhanden.</p>
+      )}
+
+      {orders.map(order => (
+        <section key={order.id} style={{
+          border: "1px solid #ddd",
+          borderRadius: 12,
+          padding: 18,
+          marginTop: 16,
+          background: "#fafafa"
+        }}>
           <h3>Bestellung #{order.id}</h3>
-          <p>{order.type} – {order.detail}</p>
-          <p>{order.items}</p>
-          <p><strong>Status: {order.status}</strong></p>
 
-          {order.status !== "Abgeschlossen" && (
+          <p>
+            {new Date(order.created_at)
+              .toLocaleString("de-DE")}
+          </p>
+
+          <p>
+            <strong>{order.order_type}</strong>
+            {order.table_number &&
+              ` – Tisch ${order.table_number}`}
+          </p>
+
+          {order.customer_name && (
+            <p>Kunde: {order.customer_name}</p>
+          )}
+
+          {order.customer_phone && (
+            <p>Telefon: {order.customer_phone}</p>
+          )}
+
+          <ul>
+            {Array.isArray(order.items) &&
+              order.items.map((item, index) => (
+                <li key={index}>
+                  {item.quantity} × {item.name}
+                </li>
+              ))}
+          </ul>
+
+          {order.notes && (
+            <p>Hinweise: {order.notes}</p>
+          )}
+
+          <p>
+            <strong>
+              Gesamt: {money(order.total_amount)}
+            </strong>
+          </p>
+
+          <p>
+            <strong>Status: {order.status}</strong>
+          </p>
+
+          {nextStatus[order.status] && (
             <button
-              onClick={() => updateStatus(order.id)}
+              disabled={busy}
+              onClick={() => updateStatus(order)}
               style={{
                 padding: "12px 18px",
                 background: "#166534",
