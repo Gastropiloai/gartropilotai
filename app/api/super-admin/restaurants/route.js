@@ -214,3 +214,105 @@ export async function POST(request) {
     }, 500);
   }
 }
+export async function PATCH(request) {
+  try {
+    const token = request.headers.get("authorization");
+
+    if (!token?.startsWith("Bearer ")) {
+      return reply({ error: "Nicht angemeldet" }, 401);
+    }
+
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!url || !key) {
+      return reply({
+        error: "Server configuration missing"
+      }, 500);
+    }
+
+    const supabase = createClient(url, key, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false
+      }
+    });
+
+    const { data, error } =
+      await supabase.auth.getUser(token.slice(7));
+
+    if (error || !data?.user) {
+      return reply({ error: "Nicht angemeldet" }, 401);
+    }
+
+    const { data: admin, error: adminError } =
+      await supabase
+        .from("super_admins")
+        .select("user_id")
+        .eq("user_id", data.user.id)
+        .maybeSingle();
+
+    if (adminError) {
+      return reply({
+        error: "Prüfung fehlgeschlagen"
+      }, 500);
+    }
+
+    if (!admin) {
+      return reply({ error: "Kein Zugriff" }, 403);
+    }
+
+    let body;
+
+    try {
+      body = await request.json();
+    } catch {
+      return reply({
+        error: "Ungültige Eingabedaten"
+      }, 400);
+    }
+
+    const id = body?.id;
+    const active = body?.active;
+
+    if (
+      typeof id !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ||
+      typeof active !== "boolean"
+    ) {
+      return reply({
+        error: "Ungültige Restaurantdaten"
+      }, 400);
+    }
+
+    const { data: restaurant, error: updateError } =
+      await supabase
+        .from("restaurants")
+        .update({ active })
+        .eq("id", id)
+        .select("id, name, slug, active, created_at")
+        .maybeSingle();
+
+    if (updateError) {
+      return reply({
+        error: "Status konnte nicht geändert werden"
+      }, 500);
+    }
+
+    if (!restaurant) {
+      return reply({
+        error: "Restaurant nicht gefunden"
+      }, 404);
+    }
+
+    return reply({
+      success: true,
+      restaurant
+    });
+
+  } catch {
+    return reply({
+      error: "Interner Serverfehler"
+    }, 500);
+  }
+}
