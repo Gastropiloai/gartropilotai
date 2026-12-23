@@ -135,7 +135,17 @@ export default function AdminPage() {
     }}>
       <h1>GastroPilot AI</h1>
       <h2>Bestellverwaltung</h2>
-
+<a href="/admin/menu" style={{
+  display: "inline-block",
+  padding: "12px 18px",
+  background: "#166534",
+  color: "white",
+  borderRadius: 8,
+  textDecoration: "none",
+  marginBottom: 15
+}}>
+  Speisekarte verwalten
+</a>
       <p>Bestellungen: {orders.length}</p>
 
       <button onClick={loadOrders} disabled={loading || busy}>
