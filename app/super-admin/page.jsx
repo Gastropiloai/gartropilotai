@@ -22,6 +22,8 @@ const [newSlug, setNewSlug] = useState("");
 const [saving, setSaving] = useState(false);
 const [addError, setAddError] = useState("");
 const [addSuccess, setAddSuccess] = useState("");
+  const [updatingId, setUpdatingId] = useState(null);
+const [statusError, setStatusError] = useState("");
   useEffect(() => {
     let active = true;
 
@@ -195,6 +197,74 @@ async function addRestaurant(e) {
     setAddError("Verbindung fehlgeschlagen");
   } finally {
     setSaving(false);
+  }
+}
+  async function changeRestaurantStatus(restaurant) {
+  if (updatingId !== null) return;
+
+  const nextActive = !restaurant.active;
+
+  const confirmed = window.confirm(
+    `${restaurant.name} wirklich ${
+      nextActive ? "aktivieren" : "deaktivieren"
+    }?`
+  );
+
+  if (!confirmed) return;
+
+  setUpdatingId(restaurant.id);
+  setStatusError("");
+
+  try {
+    const { data, error: sessionError } =
+      await supabase.auth.getSession();
+
+    if (sessionError || !data.session) {
+      window.location.replace("/super-admin/login");
+      return;
+    }
+
+    const response = await fetch(
+      "/api/super-admin/restaurants",
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${data.session.access_token}`
+        },
+        body: JSON.stringify({
+          id: restaurant.id,
+          active: nextActive
+        })
+      }
+    );
+
+    const result = await response.json();
+
+    if (response.status === 401) {
+      window.location.replace("/super-admin/login");
+      return;
+    }
+
+    if (response.status === 403) {
+      setAuthorized(false);
+      setError("Kein Zugriff");
+      return;
+    }
+
+    if (!response.ok || result.success !== true) {
+      setStatusError(
+        result.error || "Status konnte nicht geändert werden"
+      );
+      return;
+    }
+
+    await loadRestaurants();
+
+  } catch {
+    setStatusError("Verbindung fehlgeschlagen");
+  } finally {
+    setUpdatingId(null);
   }
 }
   async function logout() {
@@ -407,7 +477,18 @@ async function addRestaurant(e) {
                             {restaurant.active
                               ? "Aktiv"
                               : "Inaktiv"}
-                          </td>
+                         <button
+  type="button"
+  onClick={() => changeRestaurantStatus(restaurant)}
+  disabled={updatingId !== null}
+  style={{ ...buttonStyle, marginLeft: "10px" }}
+>
+  {updatingId === restaurant.id
+    ? "Bitte warten..."
+    : restaurant.active
+      ? "Deaktivieren"
+      : "Aktivieren"}
+</button> </td>
 
                           <td style={cellStyle}>
                             {restaurant.created_at
