@@ -16,7 +16,12 @@ export default function SuperAdminPage() {
   const [restaurantLoading, setRestaurantLoading] = useState(false);
   const [restaurantError, setRestaurantError] = useState("");
   const [showRestaurants, setShowRestaurants] = useState(false);
-
+const [showAddRestaurant, setShowAddRestaurant] = useState(false);
+const [newName, setNewName] = useState("");
+const [newSlug, setNewSlug] = useState("");
+const [saving, setSaving] = useState(false);
+const [addError, setAddError] = useState("");
+const [addSuccess, setAddSuccess] = useState("");
   useEffect(() => {
     let active = true;
 
@@ -127,7 +132,71 @@ export default function SuperAdminPage() {
       setRestaurantLoading(false);
     }
   }
+async function addRestaurant(e) {
+  e.preventDefault();
 
+  if (saving) return;
+
+  setSaving(true);
+  setAddError("");
+  setAddSuccess("");
+
+  try {
+    const { data, error: sessionError } =
+      await supabase.auth.getSession();
+
+    if (sessionError || !data.session) {
+      window.location.replace("/super-admin/login");
+      return;
+    }
+
+    const response = await fetch(
+      "/api/super-admin/restaurants",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${data.session.access_token}`
+        },
+        body: JSON.stringify({
+          name: newName.trim(),
+          slug: newSlug.trim().toLowerCase()
+        })
+      }
+    );
+
+    const result = await response.json();
+
+    if (response.status === 401) {
+      window.location.replace("/super-admin/login");
+      return;
+    }
+
+    if (response.status === 403) {
+      setAuthorized(false);
+      setError("Kein Zugriff");
+      return;
+    }
+
+    if (!response.ok || result.success !== true) {
+      setAddError(
+        result.error || "Restaurant konnte nicht erstellt werden"
+      );
+      return;
+    }
+
+    setAddSuccess("Restaurant erfolgreich erstellt.");
+    setNewName("");
+    setNewSlug("");
+
+    await loadRestaurants();
+
+  } catch {
+    setAddError("Verbindung fehlgeschlagen");
+  } finally {
+    setSaving(false);
+  }
+}
   async function logout() {
     const { error } = await supabase.auth.signOut();
 
@@ -198,16 +267,77 @@ export default function SuperAdminPage() {
             <h3>{item}</h3>
 
             {item === "Restaurants verwalten" ? (
-              <button
-                onClick={loadRestaurants}
-                disabled={restaurantLoading}
-                style={buttonStyle}
-              >
-                Restaurants anzeigen
-              </button>
-            ) : (
-              <p>In Vorbereitung</p>
-            )}
+  <button
+    onClick={loadRestaurants}
+    disabled={restaurantLoading}
+    style={buttonStyle}
+  >
+    Restaurants anzeigen
+  </button>
+) : item === "Restaurant hinzufügen" ? (
+  <>
+    <button
+      onClick={() => setShowAddRestaurant(!showAddRestaurant)}
+      style={buttonStyle}
+      disabled={saving}
+    >
+      Restaurant hinzufügen
+    </button>
+
+    {showAddRestaurant && (
+      <form onSubmit={addRestaurant} style={{
+        display: "grid",
+        gap: "12px",
+        marginTop: "20px"
+      }}>
+        <label>Restaurantname</label>
+        <input
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          placeholder="Restaurantname"
+          maxLength={120}
+          disabled={saving}
+          required
+        />
+
+        <label>Slug</label>
+        <input
+          value={newSlug}
+          onChange={(e) => setNewSlug(e.target.value.toLowerCase())}
+          placeholder="restaurant-name"
+          maxLength={80}
+          pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+          disabled={saving}
+          required
+        />
+
+        <p>Neues Restaurant wird inaktiv erstellt.</p>
+
+        <button
+          type="submit"
+          disabled={saving}
+          style={buttonStyle}
+        >
+          {saving ? "Wird gespeichert..." : "Speichern"}
+        </button>
+
+        {addError && (
+          <p role="alert" style={{ color: "#dc2626" }}>
+            {addError}
+          </p>
+        )}
+
+        {addSuccess && (
+          <p role="status" style={{ color: "#15803d" }}>
+            {addSuccess}
+          </p>
+        )}
+      </form>
+    )}
+  </>
+) : (
+  <p>In Vorbereitung</p>
+)}
           </section>
         ))}
       </div>
