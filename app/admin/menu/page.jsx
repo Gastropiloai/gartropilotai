@@ -1,0 +1,428 @@
+
+"use client";
+
+import { useEffect, useState } from "react";
+import { createClient } from "@supabase/supabase-js";
+
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+);
+
+export default function MenuPage() {
+  const [memberships, setMemberships] = useState([]);
+  const [restaurantId, setRestaurantId] = useState("");
+  const [categories, setCategories] = useState([]);
+  const [items, setItems] = useState([]);
+  const [categoryName, setCategoryName] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [name, setName] = useState("");
+  const [price, setPrice] = useState("");
+  const [description, setDescription] = useState("");
+  const [editingId, setEditingId] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    async function initialize() {
+      const { data, error } = await supabase.auth.getUser();
+
+      if (error || !data.user) {
+        window.location.replace("/login");
+        return;
+      }
+
+      const result = await supabase
+        .from("restaurant_users")
+        .select("restaurant_id")
+        .eq("user_id", data.user.id)
+        .eq("role", "admin");
+
+      if (result.error || !result.data?.length) {
+        setError("Kein Zugriff auf die Menüverwaltung.");
+        setLoading(false);
+        return;
+      }
+
+      setMemberships(result.data);
+      setRestaurantId(result.data[0].restaurant_id);
+    }
+
+    initialize();
+  }, []);
+
+  async function loadMenu(id) {
+    setLoading(true);
+    setError("");
+
+    const [c, p] = await Promise.all([
+      supabase.from("menu_categories")
+        .select("*")
+        .eq("restaurant_id", id)
+        .order("sort_order"),
+      supabase.from("menu_items")
+        .select("*")
+        .eq("restaurant_id", id)
+        .order("sort_order")
+    ]);
+
+    if (c.error || p.error) {
+      setError(c.error?.message || p.error?.message);
+      setCategories([]);
+      setItems([]);
+    } else {
+      setCategories(c.data || []);
+      setItems(p.data || []);
+    }
+
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    if (restaurantId) loadMenu(restaurantId);
+  }, [restaurantId]);
+
+  async function addCategory(e) {
+    e.preventDefault();
+    if (busy || !categoryName.trim()) return;
+
+    setBusy(true);
+    setError("");
+
+    try {
+      const { error } = await supabase
+        .from("menu_categories")
+        .insert({
+          restaurant_id: restaurantId,
+          name: categoryName.trim()
+        });
+
+      if (error) throw error;
+
+      setCategoryName("");
+      await loadMenu(restaurantId);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function resetForm() {
+    setEditingId(null);
+    setName("");
+    setPrice("");
+    setDescription("");
+    setCategoryId("");
+  }
+
+  async function saveItem(e) {
+    e.preventDefault();
+    if (busy) return;
+
+    const amount = Number(price.replace(",", "."));
+
+    if (!name.trim() || !price.trim() ||
+        !Number.isFinite(amount) || amount < 0 ||
+        !categories.some(c => c.id === categoryId)) {
+      setError("Bitte gültige Produktdaten eingeben.");
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+
+    const values = {
+      category_id: categoryId,
+      name: name.trim(),
+      price: amount,
+      description: description.trim()
+    };
+
+    try {
+      const result = editingId
+        ? await supabase.from("menu_items")
+            .update(values)
+            .eq("id", editingId)
+            .eq("restaurant_id", restaurantId)
+            .select("id")
+            .single()
+        : await supabase.from("menu_items")
+            .insert({
+              ...values,
+              restaurant_id: restaurantId
+            })
+            .select("id")
+            .single();
+
+      if (result.error) throw result.error;
+
+      resetForm();
+      await loadMenu(restaurantId);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function editItem(item) {
+    setEditingId(item.id);
+    setName(item.name);
+    setPrice(String(item.price));
+    setDescription(item.description || "");
+    setCategoryId(item.category_id);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function changeItem(item, remove = false) {
+    if (busy) return;
+
+    if (remove && !window.confirm(
+      item.name + " wirklich löschen?"
+    )) return;
+
+    setBusy(true);
+    setError("");
+
+    try {
+      const query = remove
+        ? supabase.from("menu_items").delete()
+        : supabase.from("menu_items")
+            .update({ active: !item.active });
+
+      const { error } = await query
+        .eq("id", item.id)
+        .eq("restaurant_id", restaurantId)
+        .select("id")
+        .single();
+
+      if (error) throw error;
+
+      if (editingId === item.id) resetForm();
+      await loadMenu(restaurantId);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const inputStyle = {
+    padding: "12px",
+    border: "1px solid #ccc",
+    borderRadius: "8px",
+    width: "100%",
+    boxSizing: "border-box"
+  };
+
+  const buttonStyle = {
+    padding: "10px 16px",
+    background: "#166534",
+    color: "white",
+    border: "none",
+    borderRadius: "8px",
+    cursor: "pointer"
+  };
+
+  const cardStyle = {
+    background: "white",
+    padding: "20px",
+    borderRadius: "12px",
+    marginBottom: "20px",
+    border: "1px solid #ddd"
+  };
+
+  if (loading) return <p>Speisekarte wird geladen...</p>;
+
+  return (
+    <main style={{
+      maxWidth: "950px",
+      margin: "auto",
+      padding: "24px",
+      fontFamily: "Arial, sans-serif"
+    }}>
+      <h1>GastroPilot AI</h1>
+      <h2>Speisekarte verwalten</h2>
+
+      <a href="/admin">Zurück zur Bestellverwaltung</a>
+
+      {error && (
+        <p role="alert" style={{ color: "#dc2626" }}>
+          {error}
+        </p>
+      )}
+
+      {restaurantId && (
+        <>
+          {memberships.length > 1 && (
+            <select
+              style={inputStyle}
+              value={restaurantId}
+              disabled={busy}
+              onChange={e => {
+                resetForm();
+                setCategories([]);
+                setItems([]);
+                setRestaurantId(e.target.value);
+              }}
+            >
+              {memberships.map(m => (
+                <option
+                  key={m.restaurant_id}
+                  value={m.restaurant_id}
+                >
+                  {m.restaurant_id}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <section style={cardStyle}>
+            <h3>Kategorie hinzufügen</h3>
+
+            <form onSubmit={addCategory}
+              style={{ display: "grid", gap: "12px" }}>
+              <input
+                style={inputStyle}
+                placeholder="z. B. Pizza, Döner, Getränke"
+                value={categoryName}
+                onChange={e => setCategoryName(e.target.value)}
+                required
+              />
+
+              <button style={buttonStyle} disabled={busy}>
+                Kategorie speichern
+              </button>
+            </form>
+          </section>
+
+          <section style={cardStyle}>
+            <h3>
+              {editingId
+                ? "Produkt bearbeiten"
+                : "Produkt hinzufügen"}
+            </h3>
+
+            <form onSubmit={saveItem}
+              style={{ display: "grid", gap: "12px" }}>
+
+              <select
+                style={inputStyle}
+                value={categoryId}
+                onChange={e => setCategoryId(e.target.value)}
+                required
+              >
+                <option value="">Kategorie auswählen</option>
+                {categories.map(c => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                style={inputStyle}
+                placeholder="Produktname"
+                value={name}
+                onChange={e => setName(e.target.value)}
+                required
+              />
+
+              <textarea
+                style={inputStyle}
+                placeholder="Beschreibung"
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+              />
+
+              <input
+                style={inputStyle}
+                placeholder="Preis in Euro"
+                inputMode="decimal"
+                value={price}
+                onChange={e => setPrice(e.target.value)}
+                required
+              />
+
+              <button style={buttonStyle} disabled={busy}>
+                Produkt speichern
+              </button>
+
+              {editingId && (
+                <button type="button" onClick={resetForm}
+                  disabled={busy}>
+                  Abbrechen
+                </button>
+              )}
+            </form>
+          </section>
+
+          <h3>Meine Speisekarte ({items.length})</h3>
+
+          {categories.map(category => (
+            <section key={category.id} style={cardStyle}>
+              <h3>{category.name}</h3>
+
+              {items.filter(
+                item => item.category_id === category.id
+              ).map(item => (
+                <div key={item.id} style={{
+                  borderBottom: "1px solid #ddd",
+                  padding: "15px 0"
+                }}>
+                  <strong>{item.name}</strong>
+
+                  <p>
+                    {Number(item.price).toLocaleString("de-DE", {
+                      style: "currency",
+                      currency: "EUR"
+                    })}
+                  </p>
+
+                  <p>{item.description}</p>
+                  <p>{item.active ? "Aktiv" : "Inaktiv"}</p>
+
+                  <div style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "8px"
+                  }}>
+                    <button
+                      style={buttonStyle}
+                      disabled={busy}
+                      onClick={() => editItem(item)}
+                    >
+                      Bearbeiten
+                    </button>
+
+                    <button
+                      disabled={busy}
+                      onClick={() => changeItem(item)}
+                    >
+                      {item.active
+                        ? "Deaktivieren"
+                        : "Aktivieren"}
+                    </button>
+
+                    <button
+                      disabled={busy}
+                      style={{
+                        ...buttonStyle,
+                        background: "#dc2626"
+                      }}
+                      onClick={() => changeItem(item, true)}
+                    >
+                      Löschen
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          ))}
+        </>
+      )}
+    </main>
+  );
+}
