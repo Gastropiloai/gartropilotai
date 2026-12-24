@@ -23,6 +23,9 @@ export default function AdminPage() {
 const [restaurantName, setRestaurantName] = useState("");
 const [userEmail, setUserEmail] = useState("");
   const [restaurantId, setRestaurantId] = useState(null);
+  const [pdfFrom, setPdfFrom] = useState("");
+const [pdfTo, setPdfTo] = useState("");
+const [pdfLoading, setPdfLoading] = useState(false);
   async function loadOrders() {
     setLoading(true);
     setError("");
@@ -42,7 +45,55 @@ const [userEmail, setUserEmail] = useState("");
 
     setLoading(false);
   }
+async function downloadOrdersPDF() {
+  if (!verified || !restaurantId || pdfLoading) return;
 
+  if (!pdfFrom || !pdfTo || pdfFrom > pdfTo) {
+    setError("Bitte einen gültigen Zeitraum auswählen.");
+    return;
+  }
+
+  setPdfLoading(true);
+  setError("");
+
+  try {
+    const { data } = await supabase.auth.getSession();
+
+    if (!data.session) {
+      throw new Error("Bitte erneut anmelden.");
+    }
+
+    const response = await fetch("/api/orders/pdf", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${data.session.access_token}`
+      },
+      body: JSON.stringify({
+        from: pdfFrom,
+        to: pdfTo
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error("PDF konnte nicht erstellt werden.");
+    }
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = `Bestellungen_${pdfFrom}_${pdfTo}.pdf`;
+    link.click();
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    setError(error.message);
+  } finally {
+    setPdfLoading(false);
+  }
+}
   useEffect(() => {
     let active = true;
 
@@ -206,6 +257,43 @@ async function resetOrders() {
 >
   Bestellungen zurücksetzen
 </button>
+      <div style={{ marginTop: 20, padding: 15,
+  border: "1px solid #ddd", borderRadius: 8 }}>
+
+  <h3>Bestellungen als PDF</h3>
+  <p>Zeitraum: maximal die letzten 3 Monate</p>
+
+  <label>Von: </label>
+  <input
+    type="date"
+    value={pdfFrom}
+    onChange={(e) => setPdfFrom(e.target.value)}
+  />
+
+  <label> Bis: </label>
+  <input
+    type="date"
+    value={pdfTo}
+    onChange={(e) => setPdfTo(e.target.value)}
+  />
+
+  <button
+    onClick={downloadOrdersPDF}
+    disabled={pdfLoading || !restaurantId || !pdfFrom || !pdfTo}
+    style={{
+      marginLeft: 10,
+      background: "#166534",
+      color: "white",
+      padding: "10px 15px",
+      borderRadius: 8,
+      border: "none"
+    }}
+  >
+    {pdfLoading
+      ? "PDF wird erstellt..."
+      : "PDF herunterladen"}
+  </button>
+</div>
       {error && (
         <p style={{ color: "red" }}>
           Fehler: {error}
