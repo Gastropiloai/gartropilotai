@@ -24,6 +24,12 @@ const [addError, setAddError] = useState("");
 const [addSuccess, setAddSuccess] = useState("");
   const [updatingId, setUpdatingId] = useState(null);
 const [statusError, setStatusError] = useState("");
+  const [users, setUsers] = useState([]);
+const [showUsers, setShowUsers] = useState(false);
+const [usersLoading, setUsersLoading] = useState(false);
+const [usersError, setUsersError] = useState("");
+const [usersPage, setUsersPage] = useState(1);
+const [usersHasMore, setUsersHasMore] = useState(false);
   useEffect(() => {
     let active = true;
 
@@ -267,6 +273,62 @@ async function addRestaurant(e) {
     setUpdatingId(null);
   }
 }
+   async function loadUsers(page = 1) {
+    setShowUsers(true);
+    setUsersLoading(true);
+    setUsersError("");
+    setUsers([]);
+    setUsersHasMore(false);
+
+    try {
+      const { data, error: sessionError } =
+        await supabase.auth.getSession();
+
+      if (sessionError || !data.session) {
+        window.location.replace("/super-admin/login");
+        return;
+      }
+
+      const response = await fetch(
+        `/api/super-admin/users?page=${page}`,
+        {
+          headers: {
+            Authorization: `Bearer ${data.session.access_token}`
+          },
+          cache: "no-store"
+        }
+      );
+
+      const result = await response.json();
+
+      if (response.status === 401) {
+        window.location.replace("/super-admin/login");
+        return;
+      }
+
+      if (response.status === 403) {
+        setAuthorized(false);
+        setError("Kein Zugriff");
+        return;
+      }
+
+      if (!response.ok || result.success !== true) {
+        setUsersError(
+          result.error || "Benutzer konnten nicht geladen werden"
+        );
+        return;
+      }
+
+      setUsers(result.users || []);
+      setUsersPage(result.page || page);
+      setUsersHasMore(result.hasMore === true);
+
+    } catch {
+      setUsersError("Verbindung fehlgeschlagen");
+    } finally {
+      setUsersLoading(false);
+    }
+  }
   async function logout() {
     const { error } = await supabase.auth.signOut();
 
@@ -406,7 +468,17 @@ async function addRestaurant(e) {
     )}
   </>
 ) : (
+ item === "Benutzer verwalten" ? (
+  <button
+    onClick={() => loadUsers(1)}
+    disabled={usersLoading}
+    style={buttonStyle}
+  >
+    Benutzer anzeigen
+  </button>
+) : (
   <p>In Vorbereitung</p>
+)
 )}
           </section>
         ))}
@@ -507,6 +579,122 @@ async function addRestaurant(e) {
           )}
         </section>
       )}
+ {showUsers && (
+  <section style={{
+    background: "white",
+    padding: "25px",
+    borderRadius: "14px",
+    marginTop: "25px"
+  }}>
+    <h2>Benutzerübersicht</h2>
+
+    <button
+      style={buttonStyle}
+      disabled={usersLoading}
+      onClick={() => loadUsers(usersPage)}
+    >
+      Aktualisieren
+    </button>
+
+    {usersLoading ? (
+      <p>Benutzer werden geladen...</p>
+    ) : usersError ? (
+      <p role="alert" style={{ color: "#dc2626" }}>
+        {usersError}
+      </p>
+    ) : (
+      <>
+        <p>Benutzer auf dieser Seite: {users.length}</p>
+
+        <div style={{ overflowX: "auto" }}>
+          <table style={{
+            width: "100%",
+            borderCollapse: "collapse",
+            textAlign: "left"
+          }}>
+            <thead>
+              <tr>
+                <th style={cellStyle}>E-Mail</th>
+                <th style={cellStyle}>Restaurant / Rolle</th>
+                <th style={cellStyle}>Erstellt am</th>
+                <th style={cellStyle}>Letzte Anmeldung</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {users.map(user => (
+                <tr key={user.id}>
+                  <td style={cellStyle}>
+                    {user.email || "-"}
+                  </td>
+
+                  <td style={cellStyle}>
+                    {user.memberships?.length ? (
+                      user.memberships.map(m => (
+                        <div key={`${m.restaurant_id}-${m.role}`}>
+                          {restaurants.find(
+                            r => r.id === m.restaurant_id
+                          )?.name || m.restaurant_id}
+                          {" - "}
+                          {m.role}
+                        </div>
+                      ))
+                    ) : (
+                      "Keine Restaurantzuordnung"
+                    )}
+                  </td>
+
+                  <td style={cellStyle}>
+                    {user.created_at
+                      ? new Date(user.created_at)
+                          .toLocaleDateString("de-DE")
+                      : "-"}
+                  </td>
+
+                  <td style={cellStyle}>
+                    {user.last_sign_in_at
+                      ? new Date(user.last_sign_in_at)
+                          .toLocaleString("de-DE")
+                      : "-"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {users.length === 0 && (
+          <p>Keine Benutzer vorhanden.</p>
+        )}
+
+        <div style={{
+          display: "flex",
+          gap: "12px",
+          alignItems: "center",
+          marginTop: "20px"
+        }}>
+          <button
+            style={buttonStyle}
+            disabled={usersPage <= 1 || usersLoading}
+            onClick={() => loadUsers(usersPage - 1)}
+          >
+            Zurück
+          </button>
+
+          <span>Seite {usersPage}</span>
+
+          <button
+            style={buttonStyle}
+            disabled={!usersHasMore || usersLoading}
+            onClick={() => loadUsers(usersPage + 1)}
+          >
+            Weiter
+          </button>
+        </div>
+      </>
+    )}
+  </section>
+)}
     </main>
   );
 }
