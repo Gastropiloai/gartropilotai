@@ -36,6 +36,11 @@ const [inviteRestaurantId, setInviteRestaurantId] = useState("");
 const [inviteSaving, setInviteSaving] = useState(false);
 const [inviteError, setInviteError] = useState("");
 const [inviteSuccess, setInviteSuccess] = useState("");  
+const [selectedRestaurantId, setSelectedRestaurantId] = useState("");
+const [statistics, setStatistics] = useState(null);
+const [showStatistics, setShowStatistics] = useState(false);
+const [statisticsLoading, setStatisticsLoading] = useState(false);
+const [statisticsError, setStatisticsError] = useState("");
   useEffect(() => {
     let active = true;
 
@@ -92,7 +97,45 @@ const [inviteSuccess, setInviteSuccess] = useState("");
       subscription.unsubscribe();
     };
   }, []);
+async function loadStatistics(restaurantId) {
+  if (!authorized || !restaurantId) return;
 
+  setStatisticsLoading(true);
+  setStatisticsError("");
+  setStatistics(null);
+
+  try {
+    const { data: allowed, error: accessError } =
+      await supabase.rpc("is_super_admin");
+
+    if (accessError || !allowed) {
+      throw new Error("Keine Berechtigung");
+    }
+
+    const { data, error } = await supabase
+      .from("orders")
+      .select("id, status, total_amount, archived_at")
+      .eq("restaurant_id", restaurantId);
+
+    if (error) throw error;
+
+    const orders = data || [];
+
+    setStatistics({
+      total: orders.length,
+      active: orders.filter(o => !o.archived_at && o.status !== "Abgeschlossen").length,
+      completed: orders.filter(o => o.status === "Abgeschlossen").length,
+      archived: orders.filter(o => o.archived_at).length,
+      revenue: orders
+        .filter(o => o.status === "Abgeschlossen")
+        .reduce((sum, o) => sum + Number(o.total_amount || 0), 0)
+    });
+  } catch (error) {
+    setStatisticsError(error.message);
+  } finally {
+    setStatisticsLoading(false);
+  }
+}
   async function loadRestaurants() {
     setShowRestaurants(true);
     setRestaurantLoading(true);
@@ -706,7 +749,58 @@ if (restaurantResponse.ok && restaurantResult.success === true) {
   )}
 </> 
 ) : (
+  item === "Statistiken" ? (
+  <>
+    <button
+      style={buttonStyle}
+      onClick={() => {
+        setShowStatistics(true);
+        loadRestaurants();
+      }}
+    >
+      Statistiken anzeigen
+    </button>
+
+    {showStatistics && (
+      <>
+        <select
+          value={selectedRestaurantId}
+          disabled={statisticsLoading || restaurantLoading}
+          onChange={(e) => {
+            const id = e.target.value;
+            setSelectedRestaurantId(id);
+            setStatistics(null);
+            setStatisticsError("");
+            if (id) loadStatistics(id);
+          }}
+          style={{ width: "100%", marginTop: "15px" }}
+        >
+          <option value="">Restaurant auswählen</option>
+          {restaurants.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+
+        {statisticsLoading && <p>Wird geladen...</p>}
+        {statisticsError && <p>{statisticsError}</p>}
+
+        {statistics && (
+          <div>
+            <p>Bestellungen: {statistics.total}</p>
+            <p>Aktiv: {statistics.active}</p>
+            <p>Abgeschlossen: {statistics.completed}</p>
+            <p>Archiviert: {statistics.archived}</p>
+            <p>Bestellwert: {statistics.revenue.toFixed(2)} €</p>
+          </div>
+        )}
+      </>
+    )}
+  </>
+) : (
   <p>In Vorbereitung</p>
+)
 )
 )}
           </section>
