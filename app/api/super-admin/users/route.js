@@ -144,3 +144,100 @@ export async function GET(request) {
     }, 500);
   }
 }
+export async function POST(request) {
+  try {
+    const auth = await authorize(request);
+
+    if (auth.response) return auth.response;
+
+    const supabase = auth.supabase;
+    const body = await request.json().catch(() => null);
+
+    const email = typeof body?.email === "string"
+      ? body.email.trim().toLowerCase()
+      : "";
+
+    const restaurantId = body?.restaurant_id;
+
+    if (
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      email.length > 254 ||
+      typeof restaurantId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(restaurantId)
+    ) {
+      return reply({
+        error: "Ungültige E-Mail oder Restaurant-ID"
+      }, 400);
+    }
+
+    const { data: restaurant, error: restaurantError } =
+      await supabase
+        .from("restaurants")
+        .select("id, name")
+        .eq("id", restaurantId)
+        .maybeSingle();
+
+    if (restaurantError) {
+      return reply({
+        error: "Restaurantprüfung fehlgeschlagen"
+      }, 500);
+    }
+
+    if (!restaurant) {
+      return reply({
+        error: "Restaurant nicht gefunden"
+      }, 404);
+    }
+
+    const redirectTo = process.env.INVITE_REDIRECT_URL;
+
+    if (!redirectTo) {
+      return reply({
+        error: "Einladungs-URL nicht konfiguriert"
+      }, 503);
+    }
+
+    const { data, error } =
+      await supabase.auth.admin.inviteUserByEmail(
+        email,
+        { redirectTo }
+      );
+
+    if (error || !data?.user) {
+      return reply({
+        error: "Einladung fehlgeschlagen. Benutzer oder E-Mail prüfen."
+      }, 400);
+    }
+
+    const { error: membershipError } =
+      await supabase
+        .from("restaurant_users")
+        .insert({
+          user_id: data.user.id,
+          restaurant_id: restaurantId,
+          role: "admin"
+        });
+
+    if (membershipError) {
+      return reply({
+        error: "Einladung erstellt, aber Restaurantzuordnung fehlgeschlagen. Bitte manuell prüfen."
+      }, 500);
+    }
+
+    return reply({
+      success: true,
+      message: "Benutzer erfolgreich eingeladen",
+      user: {
+        id: data.user.id,
+        email: data.user.email,
+        restaurant: restaurant.name,
+        role: "admin"
+      }
+    }, 201);
+
+  } catch {
+    return reply({
+      error: "Interner Serverfehler"
+    }, 500);
+  }
+}
