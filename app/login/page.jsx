@@ -81,7 +81,9 @@ export default function LoginPage() {
           {loading ? "Anmeldung läuft..." : "Anmelden"}
         </button>
       </form>
-
+<p style={{ marginTop: 15, textAlign: "center" }}>
+  <a href="/reset-password">Passwort vergessen?</a>
+</p>
       {error && <p style={{ color: "red" }}>{error}</p>}
     </main>
   );
