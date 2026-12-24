@@ -30,6 +30,12 @@ const [usersLoading, setUsersLoading] = useState(false);
 const [usersError, setUsersError] = useState("");
 const [usersPage, setUsersPage] = useState(1);
 const [usersHasMore, setUsersHasMore] = useState(false);
+const [showAddUser, setShowAddUser] = useState(false);
+const [inviteEmail, setInviteEmail] = useState("");
+const [inviteRestaurantId, setInviteRestaurantId] = useState("");
+const [inviteSaving, setInviteSaving] = useState(false);
+const [inviteError, setInviteError] = useState("");
+const [inviteSuccess, setInviteSuccess] = useState("");  
   useEffect(() => {
     let active = true;
 
@@ -346,6 +352,93 @@ if (restaurantResponse.ok && restaurantResult.success === true) {
       setUsersLoading(false);
     }
   }
+ async function inviteUser(e) {
+  e.preventDefault();
+
+  if (inviteSaving) return;
+
+  setInviteError("");
+  setInviteSuccess("");
+
+  const email = inviteEmail.trim().toLowerCase();
+  const restaurant = restaurants.find(
+    r => r.id === inviteRestaurantId
+  );
+
+  if (!email || !restaurant) {
+    setInviteError(
+      "Bitte E-Mail und Restaurant auswählen."
+    );
+    return;
+  }
+
+  if (!window.confirm(
+    `${email} als Administrator für ${restaurant.name} einladen?`
+  )) return;
+
+  setInviteSaving(true);
+
+  try {
+    const { data, error: sessionError } =
+      await supabase.auth.getSession();
+
+    if (sessionError || !data.session) {
+      window.location.replace("/super-admin/login");
+      return;
+    }
+
+    const response = await fetch(
+      "/api/super-admin/users",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${data.session.access_token}`
+        },
+        body: JSON.stringify({
+          email: email,
+          restaurant_id: inviteRestaurantId
+        })
+      }
+    );
+
+    const result = await response.json();
+
+    if (response.status === 401) {
+      window.location.replace("/super-admin/login");
+      return;
+    }
+
+    if (response.status === 403) {
+      setAuthorized(false);
+      setError("Kein Zugriff");
+      return;
+    }
+
+    if (!response.ok || result.success !== true) {
+      setInviteError(
+        result.error || "Einladung fehlgeschlagen."
+      );
+      return;
+    }
+
+    setInviteSuccess(
+      "Einladung erfolgreich versendet."
+    );
+
+    setInviteEmail("");
+    setInviteRestaurantId("");
+
+    await loadUsers(1);
+
+  } catch {
+    setInviteError(
+      "Status unklar. Bitte Benutzerliste prüfen, bevor Sie es erneut versuchen."
+    );
+  } finally {
+    setInviteSaving(false);
+  }
+}
   async function logout() {
     const { error } = await supabase.auth.signOut();
 
@@ -486,13 +579,132 @@ if (restaurantResponse.ok && restaurantResult.success === true) {
   </>
 ) : (
  item === "Benutzer verwalten" ? (
+<>
   <button
+    type="button"
     onClick={() => loadUsers(1)}
-    disabled={usersLoading}
+    disabled={usersLoading || inviteSaving}
     style={buttonStyle}
   >
     Benutzer anzeigen
   </button>
+
+  <button
+    type="button"
+    onClick={async () => {
+      setShowAddUser(!showAddUser);
+      setInviteError("");
+      setInviteSuccess("");
+
+      if (!showAddUser) {
+        setInviteRestaurantId("");
+        await loadUsers(1);
+      }
+    }}
+    disabled={inviteSaving || usersLoading}
+    style={{
+      ...buttonStyle,
+      marginTop: "10px",
+      background: "#15803d"
+    }}
+  >
+    {showAddUser
+      ? "Formular schließen"
+      : "Benutzer hinzufügen"}
+  </button>
+
+  {showAddUser && (
+    <form
+      onSubmit={inviteUser}
+      style={{
+        display: "grid",
+        gap: "12px",
+        marginTop: "20px"
+      }}
+    >
+      <label>E-Mail-Adresse</label>
+
+      <input
+        type="email"
+        value={inviteEmail}
+        onChange={e => setInviteEmail(e.target.value)}
+        placeholder="name@beispiel.de"
+        maxLength={254}
+        disabled={inviteSaving}
+        required
+        style={{
+          padding: "10px",
+          border: "1px solid #cbd5e1",
+          borderRadius: "8px",
+          minWidth: 0
+        }}
+      />
+
+      <label>Restaurant auswählen</label>
+
+      <select
+        value={inviteRestaurantId}
+        onChange={e =>
+          setInviteRestaurantId(e.target.value)
+        }
+        disabled={inviteSaving || usersLoading || !!usersError}
+        required
+        style={{
+          padding: "10px",
+          border: "1px solid #cbd5e1",
+          borderRadius: "8px",
+          minWidth: 0
+        }}
+      >
+        <option value="">
+          Bitte auswählen
+        </option>
+
+        {restaurants.map(restaurant => (
+          <option
+            key={restaurant.id}
+            value={restaurant.id}
+          >
+            {restaurant.name}
+          </option>
+        ))}
+      </select>
+
+      <p>Rolle: Restaurant-Administrator</p>
+
+      <button
+        type="submit"
+        disabled={
+          inviteSaving ||
+          usersLoading ||
+          !!usersError ||
+          !inviteEmail.trim() ||
+          !inviteRestaurantId
+        }
+        style={{
+          ...buttonStyle,
+          background: "#15803d"
+        }}
+      >
+        {inviteSaving
+          ? "Einladung wird gesendet..."
+          : "Einladung senden"}
+      </button>
+
+      {inviteError && (
+        <p role="alert" style={{ color: "#dc2626" }}>
+          {inviteError}
+        </p>
+      )}
+
+      {inviteSuccess && (
+        <p role="status" style={{ color: "#15803d" }}>
+          {inviteSuccess}
+        </p>
+      )}
+    </form>
+  )}
+</> 
 ) : (
   <p>In Vorbereitung</p>
 )
