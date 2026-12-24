@@ -22,6 +22,7 @@ export default function AdminPage() {
   const [busy, setBusy] = useState(false);
 const [restaurantName, setRestaurantName] = useState("");
 const [userEmail, setUserEmail] = useState("");
+  const [restaurantId, setRestaurantId] = useState(null);
   async function loadOrders() {
     setLoading(true);
     setError("");
@@ -59,12 +60,12 @@ setUserEmail(data.user.email || "");
 const { data: membership, error: membershipError } =
   await supabase
     .from("restaurant_users")
-    .select("restaurants(name)")
+   .select("restaurant_id, restaurants(name)")
     .eq("user_id", data.user.id)
     .maybeSingle();
 
 if (!active) return;
-
+setRestaurantId(membershipError ? null : membership?.restaurant_id || null);
 setRestaurantName(
   membershipError
     ? "Restaurant nicht verfügbar"
@@ -90,7 +91,29 @@ setRestaurantName(
       subscription.unsubscribe();
     };
   }, []);
+async function resetOrders() {
+  if (!restaurantId || busy) return;
 
+  if (!window.confirm("Abgeschlossene Bestellungen zurücksetzen?")) return;
+
+  setBusy(true);
+  setError("");
+
+  try {
+    const { error } = await supabase.rpc(
+      "archive_completed_orders",
+      { p_restaurant_id: restaurantId }
+    );
+
+    if (error) throw error;
+
+    await loadOrders();
+  } catch (error) {
+    setError(error.message);
+  } finally {
+    setBusy(false);
+  }
+}
   async function updateStatus(order) {
     const status = nextStatus[order.status];
     if (!status || busy) return;
@@ -175,7 +198,13 @@ setRestaurantName(
       <button onClick={logout}>
         Abmelden
       </button>
-
+<button
+  onClick={resetOrders}
+  disabled={loading || busy || !restaurantId}
+  style={{ marginLeft: "10px", color: "red" }}
+>
+  Bestellungen zurücksetzen
+</button>
       {error && (
         <p style={{ color: "red" }}>
           Fehler: {error}
