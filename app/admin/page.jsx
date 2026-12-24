@@ -27,10 +27,11 @@ const [userEmail, setUserEmail] = useState("");
     setLoading(true);
     setError("");
 
-    const { data, error } = await supabase
-      .from("orders")
-      .select("*")
-      .order("created_at", { ascending: false });
+   const { data, error } = await supabase
+  .from("orders")
+  .select("*")
+  .is("archived_at", null)
+  .order("created_at", { ascending: false });
 
     if (error) {
       setError(error.message);
