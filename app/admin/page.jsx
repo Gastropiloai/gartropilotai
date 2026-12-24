@@ -20,7 +20,8 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-
+const [restaurantName, setRestaurantName] = useState("");
+const [userEmail, setUserEmail] = useState("");
   async function loadOrders() {
     setLoading(true);
     setError("");
@@ -53,7 +54,22 @@ export default function AdminPage() {
         window.location.replace("/login");
         return;
       }
+setUserEmail(data.user.email || "");
 
+const { data: membership, error: membershipError } =
+  await supabase
+    .from("restaurant_users")
+    .select("restaurants(name)")
+    .eq("user_id", data.user.id)
+    .maybeSingle();
+
+if (!active) return;
+
+setRestaurantName(
+  membershipError
+    ? "Restaurant nicht verfügbar"
+    : membership?.restaurants?.name || "Nicht zugeordnet"
+);
       setVerified(true);
       await loadOrders();
     }
@@ -134,6 +150,8 @@ export default function AdminPage() {
       margin: "auto"
     }}>
       <h1>GastroPilot AI</h1>
+<h2>Restaurant: {restaurantName}</h2>
+<p>Angemeldet als: {userEmail}</p>
       <h2>Bestellverwaltung</h2>
 <a href="/admin/menu" style={{
   display: "inline-block",
