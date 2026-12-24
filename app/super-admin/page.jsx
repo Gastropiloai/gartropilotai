@@ -318,7 +318,24 @@ async function addRestaurant(e) {
         );
         return;
       }
+const restaurantResponse = await fetch(
+  "/api/super-admin/restaurants",
+  {
+    headers: {
+      Authorization: `Bearer ${data.session.access_token}`
+    },
+    cache: "no-store"
+  }
+);
 
+const restaurantResult = await restaurantResponse.json();
+
+if (restaurantResponse.ok && restaurantResult.success === true) {
+  setRestaurants(restaurantResult.restaurants || []);
+} else {
+  setUsersError("Restaurants konnten nicht geladen werden");
+  return;
+}
       setUsers(result.users || []);
       setUsersPage(result.page || page);
       setUsersHasMore(result.hasMore === true);
