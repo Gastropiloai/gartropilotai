@@ -128,7 +128,41 @@ export default function AdminPage() {
       subscription.unsubscribe();
     };
   }, []);
+useEffect(() => {
+  if (!verified || !restaurantId || busy || loading) return;
 
+  let active = true;
+  let timer;
+
+  async function refreshOrders() {
+    try {
+      const { data, error } = await supabase
+        .from("orders")
+        .select("*")
+        .eq("restaurant_id", restaurantId)
+        .is("archived_at", null)
+        .order("created_at", { ascending: false });
+
+      if (!active) return;
+      if (error) throw error;
+
+      setOrders(data || []);
+    } catch (err) {
+      if (active) setError(err.message);
+    } finally {
+      if (active) {
+        timer = setTimeout(refreshOrders, 5000);
+      }
+    }
+  }
+
+  timer = setTimeout(refreshOrders, 5000);
+
+  return () => {
+    active = false;
+    clearTimeout(timer);
+  };
+}, [verified, restaurantId, busy, loading]);
   async function downloadOrdersPDF() {
     if (!verified || !restaurantId || pdfLoading) return;
 
