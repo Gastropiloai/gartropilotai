@@ -21,61 +21,12 @@ export default function Laden() {
   const [orderType, setOrderType] = useState("Abholung");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  <input
-  style={inputStyle}
-  placeholder="Straße"
-  value={street}
-  maxLength={120}
-  onChange={event => {
-    setStreet(event.target.value);
-    setDelivery(null);
-    setMessage("");
-  }}
-  required
-/>
+ const [street, setStreet] = useState("");
+const [houseNumber, setHouseNumber] = useState("");
+const [postalCode, setPostalCode] = useState("");
+const [city, setCity] = useState("");
 
-<input
-  style={inputStyle}
-  placeholder="Hausnummer"
-  value={houseNumber}
-  maxLength={15}
-  onChange={event => {
-    setHouseNumber(event.target.value);
-    setDelivery(null);
-    setMessage("");
-  }}
-  required
-/>
-
-<input
-  style={inputStyle}
-  placeholder="Postleitzahl"
-  value={postalCode}
-  inputMode="numeric"
-  pattern="[0-9]{5}"
-  maxLength={5}
-  onChange={event => {
-    setPostalCode(
-      event.target.value.replace(/\D/g, "")
-    );
-    setDelivery(null);
-    setMessage("");
-  }}
-  required
-/>
-
-<input
-  style={inputStyle}
-  placeholder="Ort"
-  value={city}
-  maxLength={100}
-  onChange={event => {
-    setCity(event.target.value);
-    setDelivery(null);
-    setMessage("");
-  }}
-  required
-/>
+const address = `${street.trim()} ${houseNumber.trim()}, ${postalCode.trim()} ${city.trim()}, Deutschland`;
   const [table, setTable] = useState("1");
   const [notes, setNotes] = useState("");
 
