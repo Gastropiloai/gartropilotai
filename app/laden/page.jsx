@@ -1,13 +1,10 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 
-const RESTAURANT_ID =
-  "81b53a90-8608-4913-9548-727fc64c08a5";
-
 export default function Laden() {
+  const [restaurant, setRestaurant] = useState(null);
   const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -16,6 +13,15 @@ export default function Laden() {
   useEffect(() => {
     async function loadMenu() {
       try {
+        const slug = new URLSearchParams(
+          window.location.search
+        ).get("slug")?.trim();
+
+        if (!slug) {
+          setError("Kein Restaurant ausgewählt.");
+          return;
+        }
+
         const supabase = createClient(
           process.env.NEXT_PUBLIC_SUPABASE_URL,
           process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
@@ -28,31 +34,21 @@ export default function Laden() {
           }
         );
 
-        const [categoryResult, itemResult] =
-          await Promise.all([
-            supabase
-              .from("menu_categories")
-              .select("id, name")
-              .eq("restaurant_id", RESTAURANT_ID)
-              .eq("active", true)
-              .order("name"),
+        const { data, error: menuError } =
+          await supabase.rpc("get_public_menu", {
+            p_slug: slug
+          });
 
-            supabase
-              .from("menu_items")
-              .select("id, category_id, name, price")
-              .eq("restaurant_id", RESTAURANT_ID)
-              .eq("active", true)
-              .order("name")
-          ]);
+        if (menuError) throw menuError;
 
-        if (categoryResult.error)
-          throw categoryResult.error;
+        if (!data?.restaurant) {
+          setError("Restaurant derzeit nicht verfügbar.");
+          return;
+        }
 
-        if (itemResult.error)
-          throw itemResult.error;
-
-        setCategories(categoryResult.data || []);
-        setItems(itemResult.data || []);
+        setRestaurant(data.restaurant);
+        setCategories(data.categories || []);
+        setItems(data.items || []);
       } catch (err) {
         setError("Speisekarte konnte nicht geladen werden.");
       } finally {
@@ -62,7 +58,6 @@ export default function Laden() {
 
     loadMenu();
   }, []);
-
   return (
     <main style={{
       maxWidth: 900,
@@ -77,7 +72,7 @@ export default function Laden() {
         borderRadius: 16
       }}>
         <h1>GastroPilot AI</h1>
-        <h2>Deneme Restaurant</h2>
+        <h2>{restaurant?.name || "Restaurant"}</h2>
         <p>Digitale Speisekarte</p>
       </header>
 
