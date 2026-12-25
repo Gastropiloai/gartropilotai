@@ -20,15 +20,21 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-
+const [restaurantName, setRestaurantName] = useState("");
+const [userEmail, setUserEmail] = useState("");
+  const [restaurantId, setRestaurantId] = useState(null);
+  const [pdfFrom, setPdfFrom] = useState("");
+const [pdfTo, setPdfTo] = useState("");
+const [pdfLoading, setPdfLoading] = useState(false);
   async function loadOrders() {
     setLoading(true);
     setError("");
 
-    const { data, error } = await supabase
-      .from("orders")
-      .select("*")
-      .order("created_at", { ascending: false });
+   const { data, error } = await supabase
+  .from("orders")
+  .select("*")
+  .is("archived_at", null)
+  .order("created_at", { ascending: false });
 
     if (error) {
       setError(error.message);
@@ -39,7 +45,55 @@ export default function AdminPage() {
 
     setLoading(false);
   }
+async function downloadOrdersPDF() {
+  if (!verified || !restaurantId || pdfLoading) return;
 
+  if (!pdfFrom || !pdfTo || pdfFrom > pdfTo) {
+    setError("Bitte einen gültigen Zeitraum auswählen.");
+    return;
+  }
+
+  setPdfLoading(true);
+  setError("");
+
+  try {
+    const { data } = await supabase.auth.getSession();
+
+    if (!data.session) {
+      throw new Error("Bitte erneut anmelden.");
+    }
+
+    const response = await fetch("/api/orders/pdf", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${data.session.access_token}`
+      },
+      body: JSON.stringify({
+        from: pdfFrom,
+        to: pdfTo
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error("PDF konnte nicht erstellt werden.");
+    }
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = `Bestellungen_${pdfFrom}_${pdfTo}.pdf`;
+    link.click();
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    setError(error.message);
+  } finally {
+    setPdfLoading(false);
+  }
+}
   useEffect(() => {
     let active = true;
 
@@ -53,7 +107,22 @@ export default function AdminPage() {
         window.location.replace("/login");
         return;
       }
+setUserEmail(data.user.email || "");
 
+const { data: membership, error: membershipError } =
+  await supabase
+    .from("restaurant_users")
+   .select("restaurant_id, restaurants(name)")
+    .eq("user_id", data.user.id)
+    .maybeSingle();
+
+if (!active) return;
+setRestaurantId(membershipError ? null : membership?.restaurant_id || null);
+setRestaurantName(
+  membershipError
+    ? "Restaurant nicht verfügbar"
+    : membership?.restaurants?.name || "Nicht zugeordnet"
+);
       setVerified(true);
       await loadOrders();
     }
@@ -74,7 +143,29 @@ export default function AdminPage() {
       subscription.unsubscribe();
     };
   }, []);
+async function resetOrders() {
+  if (!restaurantId || busy) return;
 
+  if (!window.confirm("Abgeschlossene Bestellungen zurücksetzen?")) return;
+
+  setBusy(true);
+  setError("");
+
+  try {
+    const { error } = await supabase.rpc(
+      "archive_completed_orders",
+      { p_restaurant_id: restaurantId }
+    );
+
+    if (error) throw error;
+
+    await loadOrders();
+  } catch (error) {
+    setError(error.message);
+  } finally {
+    setBusy(false);
+  }
+}
   async function updateStatus(order) {
     const status = nextStatus[order.status];
     if (!status || busy) return;
@@ -134,8 +225,20 @@ export default function AdminPage() {
       margin: "auto"
     }}>
       <h1>GastroPilot AI</h1>
+<h2>Restaurant: {restaurantName}</h2>
+<p>Angemeldet als: {userEmail}</p>
       <h2>Bestellverwaltung</h2>
-
+<a href="/admin/menu" style={{
+  display: "inline-block",
+  padding: "12px 18px",
+  background: "#166534",
+  color: "white",
+  borderRadius: 8,
+  textDecoration: "none",
+  marginBottom: 15
+}}>
+  Speisekarte verwalten
+</a>
       <p>Bestellungen: {orders.length}</p>
 
       <button onClick={loadOrders} disabled={loading || busy}>
@@ -147,7 +250,50 @@ export default function AdminPage() {
       <button onClick={logout}>
         Abmelden
       </button>
+<button
+  onClick={resetOrders}
+  disabled={loading || busy || !restaurantId}
+  style={{ marginLeft: "10px", color: "red" }}
+>
+  Bestellungen zurücksetzen
+</button>
+      <div style={{ marginTop: 20, padding: 15,
+  border: "1px solid #ddd", borderRadius: 8 }}>
 
+  <h3>Bestellungen als PDF</h3>
+  <p>Zeitraum: maximal die letzten 3 Monate</p>
+
+  <label>Von: </label>
+  <input
+    type="date"
+    value={pdfFrom}
+    onChange={(e) => setPdfFrom(e.target.value)}
+  />
+
+  <label> Bis: </label>
+  <input
+    type="date"
+    value={pdfTo}
+    onChange={(e) => setPdfTo(e.target.value)}
+  />
+
+  <button
+    onClick={downloadOrdersPDF}
+    disabled={pdfLoading || !restaurantId || !pdfFrom || !pdfTo}
+    style={{
+      marginLeft: 10,
+      background: "#166534",
+      color: "white",
+      padding: "10px 15px",
+      borderRadius: 8,
+      border: "none"
+    }}
+  >
+    {pdfLoading
+      ? "PDF wird erstellt..."
+      : "PDF herunterladen"}
+  </button>
+</div>
       {error && (
         <p style={{ color: "red" }}>
           Fehler: {error}

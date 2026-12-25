@@ -23,7 +23,7 @@ export default function MenuPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-
+  const [userEmail, setUserEmail] = useState("");
   useEffect(() => {
     async function initialize() {
       const { data, error } = await supabase.auth.getUser();
@@ -35,7 +35,7 @@ export default function MenuPage() {
 
       const result = await supabase
         .from("restaurant_users")
-        .select("restaurant_id")
+       .select("restaurant_id, restaurants(name)")
         .eq("user_id", data.user.id)
         .eq("role", "admin");
 
@@ -44,7 +44,7 @@ export default function MenuPage() {
         setLoading(false);
         return;
       }
-
+      setUserEmail(data.user.email || "");
       setMemberships(result.data);
       setRestaurantId(result.data[0].restaurant_id);
     }
@@ -108,7 +108,43 @@ export default function MenuPage() {
       setBusy(false);
     }
   }
+  async function changeCategory(category, rename = false) {
+    if (busy || !restaurantId) return;
 
+    let values = { active: !category.active };
+
+    if (rename) {
+      const newName = window.prompt(
+        "Neuer Kategoriename:",
+        category.name
+      );
+
+      if (!newName || !newName.trim()) return;
+
+      values = { name: newName.trim() };
+    }
+
+    setBusy(true);
+    setError("");
+
+    try {
+      const { error } = await supabase
+        .from("menu_categories")
+        .update(values)
+        .eq("id", category.id)
+        .eq("restaurant_id", restaurantId)
+        .select("id")
+        .single();
+
+      if (error) throw error;
+
+      await loadMenu(restaurantId);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   function resetForm() {
     setEditingId(null);
     setName("");
@@ -244,7 +280,8 @@ export default function MenuPage() {
       fontFamily: "Arial, sans-serif"
     }}>
       <h1>GastroPilot AI</h1>
-      <h2>Speisekarte verwalten</h2>
+     <h2>Speisekarte – {memberships.find(m => m.restaurant_id === restaurantId)?.restaurants?.name || ""}</h2>
+<p>{userEmail}</p>
 
       <a href="/admin">Zurück zur Bestellverwaltung</a>
 
@@ -364,7 +401,35 @@ export default function MenuPage() {
           {categories.map(category => (
             <section key={category.id} style={cardStyle}>
               <h3>{category.name}</h3>
+              <p>
+                Kategorie: {category.active ? "Aktiv" : "Inaktiv"}
+              </p>
 
+              <div style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "8px",
+                marginBottom: "15px"
+              }}>
+                <button
+                  type="button"
+                  style={buttonStyle}
+                  disabled={busy}
+                  onClick={() => changeCategory(category, true)}
+                >
+                  Kategorie bearbeiten
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => changeCategory(category)}
+                >
+                  {category.active
+                    ? "Kategorie deaktivieren"
+                    : "Kategorie aktivieren"}
+                </button>
+              </div>
               {items.filter(
                 item => item.category_id === category.id
               ).map(item => (

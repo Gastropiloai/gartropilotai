@@ -24,6 +24,23 @@ const [addError, setAddError] = useState("");
 const [addSuccess, setAddSuccess] = useState("");
   const [updatingId, setUpdatingId] = useState(null);
 const [statusError, setStatusError] = useState("");
+  const [users, setUsers] = useState([]);
+const [showUsers, setShowUsers] = useState(false);
+const [usersLoading, setUsersLoading] = useState(false);
+const [usersError, setUsersError] = useState("");
+const [usersPage, setUsersPage] = useState(1);
+const [usersHasMore, setUsersHasMore] = useState(false);
+const [showAddUser, setShowAddUser] = useState(false);
+const [inviteEmail, setInviteEmail] = useState("");
+const [inviteRestaurantId, setInviteRestaurantId] = useState("");
+const [inviteSaving, setInviteSaving] = useState(false);
+const [inviteError, setInviteError] = useState("");
+const [inviteSuccess, setInviteSuccess] = useState("");  
+const [selectedRestaurantId, setSelectedRestaurantId] = useState("");
+const [statistics, setStatistics] = useState(null);
+const [showStatistics, setShowStatistics] = useState(false);
+const [statisticsLoading, setStatisticsLoading] = useState(false);
+const [statisticsError, setStatisticsError] = useState("");
   useEffect(() => {
     let active = true;
 
@@ -80,7 +97,45 @@ const [statusError, setStatusError] = useState("");
       subscription.unsubscribe();
     };
   }, []);
+async function loadStatistics(restaurantId) {
+  if (!authorized || !restaurantId) return;
 
+  setStatisticsLoading(true);
+  setStatisticsError("");
+  setStatistics(null);
+
+  try {
+    const { data: allowed, error: accessError } =
+      await supabase.rpc("is_super_admin");
+
+    if (accessError || !allowed) {
+      throw new Error("Keine Berechtigung");
+    }
+
+    const { data, error } = await supabase
+      .from("orders")
+      .select("id, status, total_amount, archived_at")
+      .eq("restaurant_id", restaurantId);
+
+    if (error) throw error;
+
+    const orders = data || [];
+
+    setStatistics({
+      total: orders.length,
+      active: orders.filter(o => !o.archived_at && o.status !== "Abgeschlossen").length,
+      completed: orders.filter(o => o.status === "Abgeschlossen").length,
+      archived: orders.filter(o => o.archived_at).length,
+      revenue: orders
+        .filter(o => o.status === "Abgeschlossen")
+        .reduce((sum, o) => sum + Number(o.total_amount || 0), 0)
+    });
+  } catch (error) {
+    setStatisticsError(error.message);
+  } finally {
+    setStatisticsLoading(false);
+  }
+}
   async function loadRestaurants() {
     setShowRestaurants(true);
     setRestaurantLoading(true);
@@ -267,6 +322,166 @@ async function addRestaurant(e) {
     setUpdatingId(null);
   }
 }
+   async function loadUsers(page = 1) {
+    setShowUsers(true);
+    setUsersLoading(true);
+    setUsersError("");
+    setUsers([]);
+    setUsersHasMore(false);
+
+    try {
+      const { data, error: sessionError } =
+        await supabase.auth.getSession();
+
+      if (sessionError || !data.session) {
+        window.location.replace("/super-admin/login");
+        return;
+      }
+
+      const response = await fetch(
+        `/api/super-admin/users?page=${page}`,
+        {
+          headers: {
+            Authorization: `Bearer ${data.session.access_token}`
+          },
+          cache: "no-store"
+        }
+      );
+
+      const result = await response.json();
+
+      if (response.status === 401) {
+        window.location.replace("/super-admin/login");
+        return;
+      }
+
+      if (response.status === 403) {
+        setAuthorized(false);
+        setError("Kein Zugriff");
+        return;
+      }
+
+      if (!response.ok || result.success !== true) {
+        setUsersError(
+          result.error || "Benutzer konnten nicht geladen werden"
+        );
+        return;
+      }
+const restaurantResponse = await fetch(
+  "/api/super-admin/restaurants",
+  {
+    headers: {
+      Authorization: `Bearer ${data.session.access_token}`
+    },
+    cache: "no-store"
+  }
+);
+
+const restaurantResult = await restaurantResponse.json();
+
+if (restaurantResponse.ok && restaurantResult.success === true) {
+  setRestaurants(restaurantResult.restaurants || []);
+} else {
+  setUsersError("Restaurants konnten nicht geladen werden");
+  return;
+}
+      setUsers(result.users || []);
+      setUsersPage(result.page || page);
+      setUsersHasMore(result.hasMore === true);
+
+    } catch {
+      setUsersError("Verbindung fehlgeschlagen");
+    } finally {
+      setUsersLoading(false);
+    }
+  }
+ async function inviteUser(e) {
+  e.preventDefault();
+
+  if (inviteSaving) return;
+
+  setInviteError("");
+  setInviteSuccess("");
+
+  const email = inviteEmail.trim().toLowerCase();
+  const restaurant = restaurants.find(
+    r => r.id === inviteRestaurantId
+  );
+
+  if (!email || !restaurant) {
+    setInviteError(
+      "Bitte E-Mail und Restaurant auswählen."
+    );
+    return;
+  }
+
+  if (!window.confirm(
+    `${email} als Administrator für ${restaurant.name} einladen?`
+  )) return;
+
+  setInviteSaving(true);
+
+  try {
+    const { data, error: sessionError } =
+      await supabase.auth.getSession();
+
+    if (sessionError || !data.session) {
+      window.location.replace("/super-admin/login");
+      return;
+    }
+
+    const response = await fetch(
+      "/api/super-admin/users",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${data.session.access_token}`
+        },
+        body: JSON.stringify({
+          email: email,
+          restaurant_id: inviteRestaurantId
+        })
+      }
+    );
+
+    const result = await response.json();
+
+    if (response.status === 401) {
+      window.location.replace("/super-admin/login");
+      return;
+    }
+
+    if (response.status === 403) {
+      setAuthorized(false);
+      setError("Kein Zugriff");
+      return;
+    }
+
+    if (!response.ok || result.success !== true) {
+      setInviteError(
+        result.error || "Einladung fehlgeschlagen."
+      );
+      return;
+    }
+
+    setInviteSuccess(
+      "Einladung erfolgreich versendet."
+    );
+
+    setInviteEmail("");
+    setInviteRestaurantId("");
+
+    await loadUsers(1);
+
+  } catch {
+    setInviteError(
+      "Status unklar. Bitte Benutzerliste prüfen, bevor Sie es erneut versuchen."
+    );
+  } finally {
+    setInviteSaving(false);
+  }
+}
   async function logout() {
     const { error } = await supabase.auth.signOut();
 
@@ -406,7 +621,187 @@ async function addRestaurant(e) {
     )}
   </>
 ) : (
+ item === "Benutzer verwalten" ? (
+<>
+  <button
+    type="button"
+    onClick={() => loadUsers(1)}
+    disabled={usersLoading || inviteSaving}
+    style={buttonStyle}
+  >
+    Benutzer anzeigen
+  </button>
+
+  <button
+    type="button"
+    onClick={async () => {
+      setShowAddUser(!showAddUser);
+      setInviteError("");
+      setInviteSuccess("");
+
+      if (!showAddUser) {
+        setInviteRestaurantId("");
+        await loadUsers(1);
+      }
+    }}
+    disabled={inviteSaving || usersLoading}
+    style={{
+      ...buttonStyle,
+      marginTop: "10px",
+      background: "#15803d"
+    }}
+  >
+    {showAddUser
+      ? "Formular schließen"
+      : "Benutzer hinzufügen"}
+  </button>
+
+  {showAddUser && (
+    <form
+      onSubmit={inviteUser}
+      style={{
+        display: "grid",
+        gap: "12px",
+        marginTop: "20px"
+      }}
+    >
+      <label>E-Mail-Adresse</label>
+
+      <input
+        type="email"
+        value={inviteEmail}
+        onChange={e => setInviteEmail(e.target.value)}
+        placeholder="name@beispiel.de"
+        maxLength={254}
+        disabled={inviteSaving}
+        required
+        style={{
+          padding: "10px",
+          border: "1px solid #cbd5e1",
+          borderRadius: "8px",
+          minWidth: 0
+        }}
+      />
+
+      <label>Restaurant auswählen</label>
+
+      <select
+        value={inviteRestaurantId}
+        onChange={e =>
+          setInviteRestaurantId(e.target.value)
+        }
+        disabled={inviteSaving || usersLoading || !!usersError}
+        required
+        style={{
+          padding: "10px",
+          border: "1px solid #cbd5e1",
+          borderRadius: "8px",
+          minWidth: 0
+        }}
+      >
+        <option value="">
+          Bitte auswählen
+        </option>
+
+        {restaurants.map(restaurant => (
+          <option
+            key={restaurant.id}
+            value={restaurant.id}
+          >
+            {restaurant.name}
+          </option>
+        ))}
+      </select>
+
+      <p>Rolle: Restaurant-Administrator</p>
+
+      <button
+        type="submit"
+        disabled={
+          inviteSaving ||
+          usersLoading ||
+          !!usersError ||
+          !inviteEmail.trim() ||
+          !inviteRestaurantId
+        }
+        style={{
+          ...buttonStyle,
+          background: "#15803d"
+        }}
+      >
+        {inviteSaving
+          ? "Einladung wird gesendet..."
+          : "Einladung senden"}
+      </button>
+
+      {inviteError && (
+        <p role="alert" style={{ color: "#dc2626" }}>
+          {inviteError}
+        </p>
+      )}
+
+      {inviteSuccess && (
+        <p role="status" style={{ color: "#15803d" }}>
+          {inviteSuccess}
+        </p>
+      )}
+    </form>
+  )}
+</> 
+) : (
+  item === "Statistiken" ? (
+  <>
+    <button
+      style={buttonStyle}
+      onClick={() => {
+        setShowStatistics(true);
+        loadRestaurants();
+      }}
+    >
+      Statistiken anzeigen
+    </button>
+
+    {showStatistics && (
+      <>
+        <select
+          value={selectedRestaurantId}
+          disabled={statisticsLoading || restaurantLoading}
+          onChange={(e) => {
+            const id = e.target.value;
+            setSelectedRestaurantId(id);
+            setStatistics(null);
+            setStatisticsError("");
+            if (id) loadStatistics(id);
+          }}
+          style={{ width: "100%", marginTop: "15px" }}
+        >
+          <option value="">Restaurant auswählen</option>
+          {restaurants.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+
+        {statisticsLoading && <p>Wird geladen...</p>}
+        {statisticsError && <p>{statisticsError}</p>}
+
+        {statistics && (
+          <div>
+            <p>Bestellungen: {statistics.total}</p>
+            <p>Aktiv: {statistics.active}</p>
+            <p>Abgeschlossen: {statistics.completed}</p>
+            <p>Archiviert: {statistics.archived}</p>
+            <p>Bestellwert: {statistics.revenue.toFixed(2)} €</p>
+          </div>
+        )}
+      </>
+    )}
+  </>
+) : (
   <p>In Vorbereitung</p>
+)
+)
 )}
           </section>
         ))}
@@ -507,6 +902,122 @@ async function addRestaurant(e) {
           )}
         </section>
       )}
+ {showUsers && (
+  <section style={{
+    background: "white",
+    padding: "25px",
+    borderRadius: "14px",
+    marginTop: "25px"
+  }}>
+    <h2>Benutzerübersicht</h2>
+
+    <button
+      style={buttonStyle}
+      disabled={usersLoading}
+      onClick={() => loadUsers(usersPage)}
+    >
+      Aktualisieren
+    </button>
+
+    {usersLoading ? (
+      <p>Benutzer werden geladen...</p>
+    ) : usersError ? (
+      <p role="alert" style={{ color: "#dc2626" }}>
+        {usersError}
+      </p>
+    ) : (
+      <>
+        <p>Benutzer auf dieser Seite: {users.length}</p>
+
+        <div style={{ overflowX: "auto" }}>
+          <table style={{
+            width: "100%",
+            borderCollapse: "collapse",
+            textAlign: "left"
+          }}>
+            <thead>
+              <tr>
+                <th style={cellStyle}>E-Mail</th>
+                <th style={cellStyle}>Restaurant / Rolle</th>
+                <th style={cellStyle}>Erstellt am</th>
+                <th style={cellStyle}>Letzte Anmeldung</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {users.map(user => (
+                <tr key={user.id}>
+                  <td style={cellStyle}>
+                    {user.email || "-"}
+                  </td>
+
+                  <td style={cellStyle}>
+                    {user.memberships?.length ? (
+                      user.memberships.map(m => (
+                        <div key={`${m.restaurant_id}-${m.role}`}>
+                          {restaurants.find(
+                            r => r.id === m.restaurant_id
+                          )?.name || m.restaurant_id}
+                          {" - "}
+                          {m.role}
+                        </div>
+                      ))
+                    ) : (
+                      "Keine Restaurantzuordnung"
+                    )}
+                  </td>
+
+                  <td style={cellStyle}>
+                    {user.created_at
+                      ? new Date(user.created_at)
+                          .toLocaleDateString("de-DE")
+                      : "-"}
+                  </td>
+
+                  <td style={cellStyle}>
+                    {user.last_sign_in_at
+                      ? new Date(user.last_sign_in_at)
+                          .toLocaleString("de-DE")
+                      : "-"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {users.length === 0 && (
+          <p>Keine Benutzer vorhanden.</p>
+        )}
+
+        <div style={{
+          display: "flex",
+          gap: "12px",
+          alignItems: "center",
+          marginTop: "20px"
+        }}>
+          <button
+            style={buttonStyle}
+            disabled={usersPage <= 1 || usersLoading}
+            onClick={() => loadUsers(usersPage - 1)}
+          >
+            Zurück
+          </button>
+
+          <span>Seite {usersPage}</span>
+
+          <button
+            style={buttonStyle}
+            disabled={!usersHasMore || usersLoading}
+            onClick={() => loadUsers(usersPage + 1)}
+          >
+            Weiter
+          </button>
+        </div>
+      </>
+    )}
+  </section>
+)}
     </main>
   );
 }
