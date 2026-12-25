@@ -323,46 +323,68 @@ useEffect(() => {
       margin: "auto"
     }}>
 
-      <h1>GastroPilot AI</h1>
-      <h2>Restaurant: {restaurantName}</h2>
-      <p>Angemeldet als: {userEmail}</p>
+      <header className="adminHeader">
+        <div className="restaurantInfo">
+          <h1>GastroPilot AI</h1>
+          <h2>Restaurant: {restaurantName}</h2>
+          <p>Angemeldet als: {userEmail}</p>
+        </div>
+        <div className="orderCounter" aria-live="polite">
+          <div>Bestellungen</div>
+          <strong>{orders.length}</strong>
+        </div>
+        <div className="adminActions">
+          <a href="/admin/menu" className="menuButton">
+            Speisekarte verwalten
+          </a>
+          <button className="refreshButton"
+            onClick={() => loadOrders(restaurantId)}
+            disabled={loading || busy || !restaurantId}>
+            Aktualisieren
+          </button>
+          <button className="logoutButton" onClick={logout}>
+            Abmelden
+          </button>
+          <button className="resetButton" onClick={resetOrders}
+            disabled={loading || busy || !restaurantId}>
+            Bestellungen zurücksetzen
+          </button>
+        </div>
+        <style jsx>{`
+          .adminHeader {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+            align-items: center;
+            gap: 20px;
+            padding: 20px 0;
+            border-bottom: 1px solid #ddd;
+          }
+          .restaurantInfo { min-width: 0; overflow-wrap: anywhere; }
+          .restaurantInfo h1 { font-size: 28px; margin: 0 0 10px; }
+          .restaurantInfo h2 { font-size: 20px; margin: 0; }
+          .restaurantInfo p { font-size: 12px; }
+          .orderCounter { text-align: center; font-size: 24px; font-weight: bold; }
+          .orderCounter strong { display: block; font-size: 64px; color: #166534; }
+          .adminActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+          .adminActions button, .adminActions a {
+            display: flex; align-items: center; justify-content: center;
+            padding: 12px 8px; border: none; border-radius: 8px;
+            color: white; font-size: 13px; font-weight: bold;
+            text-align: center; text-decoration: none; cursor: pointer;
+            overflow-wrap: anywhere; min-height: 44px; box-sizing: border-box;
+          }
+          .menuButton { background: #166534; }
+          .refreshButton { background: #2563eb; }
+          .logoutButton { background: #475569; }
+          .resetButton { background: #b91c1c; }
+          .adminActions button:disabled { opacity: .5; cursor: not-allowed; }
+          @media (max-width: 760px) {
+            .adminHeader { grid-template-columns: 1fr; text-align: center; }
+          }
+        `}</style>
+      </header>
 
       <h2>Bestellverwaltung</h2>
-
-      <a href="/admin/menu" style={{
-        display: "inline-block",
-        padding: "12px 18px",
-        background: "#166534",
-        color: "white",
-        borderRadius: 8,
-        textDecoration: "none",
-        marginBottom: 15
-      }}>
-        Speisekarte verwalten
-      </a>
-
-      <p>Bestellungen: {orders.length}</p>
-
-      <button
-        onClick={() => loadOrders(restaurantId)}
-        disabled={loading || busy || !restaurantId}
-      >
-        Aktualisieren
-      </button>
-
-      {" "}
-
-      <button onClick={logout}>
-        Abmelden
-      </button>
-
-      <button
-        onClick={resetOrders}
-        disabled={loading || busy || !restaurantId}
-        style={{ marginLeft: 10, color: "red" }}
-      >
-        Bestellungen zurücksetzen
-      </button>
 
       <div style={{
         marginTop: 20,
