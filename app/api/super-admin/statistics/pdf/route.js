@@ -2,9 +2,16 @@ import { createClient } from "@supabase/supabase-js";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 function fail(message, status = 400) {
-  return Response.json({ error: message }, { status });
+  return Response.json(
+    { error: message },
+    {
+      status,
+      headers: { "Cache-Control": "no-store" }
+    }
+  );
 }
 
 function dateKey(date) {
@@ -31,16 +38,23 @@ function validDate(value) {
 function berlinMidnight(value) {
   const utc = new Date(value + "T00:00:00Z");
 
-  const parts = new Intl.DateTimeFormat("en-GB", {
+  const formatter = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Berlin",
     timeZoneName: "longOffset"
-  }).formatToParts(utc);
+  });
 
-  const offset = parts.find(
-    p => p.type === "timeZoneName"
-  ).value.replace("GMT", "") || "+00:00";
+  let result = utc;
 
-  return new Date(value + "T00:00:00" + offset);
+  for (let i = 0; i < 3; i++) {
+    const offset = formatter
+      .formatToParts(result)
+      .find(p => p.type === "timeZoneName")
+      .value.replace("GMT", "") || "+00:00";
+
+    result = new Date(value + "T00:00:00" + offset);
+  }
+
+  return result;
 }
 
 function money(value) {
@@ -60,21 +74,19 @@ export async function POST(request) {
       return fail("Nicht angemeldet.", 401);
     }
 
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-      {
-        global: {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        },
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false
-        }
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!url || !key) {
+      return fail("Server configuration missing.", 500);
+    }
+
+    const supabase = createClient(url, key, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false
       }
-    );
+    });
 
     const { data: auth, error: authError } =
       await supabase.auth.getUser(token);
@@ -83,10 +95,19 @@ export async function POST(request) {
       return fail("Nicht angemeldet.", 401);
     }
 
-    const { data: allowed, error: accessError } =
-      await supabase.rpc("is_super_admin");
+    const { data: admin, error: adminError } =
+      await supabase
+        .from("super_admins")
+        .select("user_id")
+        .eq("user_id", auth.user.id)
+        .maybeSingle();
 
-    if (accessError || allowed !== true) {
+    if (adminError) {
+      console.error("PDF Admin Prüfung:", adminError);
+      return fail("Berechtigungsprüfung fehlgeschlagen.", 500);
+    }
+
+    if (!admin) {
       return fail("Keine Super-Admin-Berechtigung.", 403);
     }
 
@@ -96,7 +117,7 @@ export async function POST(request) {
       return fail("Ungültige Anfrage.");
     }
 
-    const { restaurant_id, restaurant_name, from, to } = body;
+    const { restaurant_id, from, to } = body;
 
     if (
       typeof restaurant_id !== "string" ||
@@ -111,7 +132,6 @@ export async function POST(request) {
 
     const today = dateKey(new Date());
     const minimum = new Date(today + "T00:00:00Z");
-
     const day = minimum.getUTCDate();
 
     minimum.setUTCDate(1);
@@ -140,27 +160,19 @@ export async function POST(request) {
       nextDay.toISOString().slice(0, 10)
     ).toISOString();
 
-    const restaurantResponse = await fetch(
-      new URL("/api/super-admin/restaurants", request.url),
-      {
-        headers: {
-          Authorization: `Bearer ${token}`
-        },
-        cache: "no-store"
-      }
-    );
+    const { data: restaurant, error: restaurantError } =
+      await supabase
+        .from("restaurants")
+        .select("id, name, slug")
+        .eq("id", restaurant_id)
+        .maybeSingle();
 
-    if (!restaurantResponse.ok) {
-      return fail("Restaurant konnte nicht geprüft werden.", 403);
+    if (restaurantError) {
+      console.error("PDF Restaurant:", restaurantError);
+      return fail("Restaurant konnte nicht geladen werden.", 500);
     }
 
-    const restaurantResult = await restaurantResponse.json();
-
-    const restaurant = restaurantResult.restaurants?.find(
-      r => r.id === restaurant_id
-    );
-
-    if (!restaurantResult.success || !restaurant) {
+    if (!restaurant) {
       return fail("Restaurant nicht gefunden.", 404);
     }
 
@@ -185,7 +197,11 @@ export async function POST(request) {
 
       const { data, error } = await query;
 
-      if (error) throw error;
+      if (error) {
+        console.error("PDF Bestellungen:", error);
+        return fail("Bestellungen konnten nicht geladen werden.", 500);
+      }
+
       if (!data?.length) break;
 
       orders.push(...data);
@@ -321,12 +337,15 @@ export async function POST(request) {
 
     line("Bestellwert abgeschlossen:", 12, true);
     line(money(revenue), 19, true);
-
     line("Davon Liefergebühren: " + money(deliveryFees));
 
     y -= 20;
 
     line("Detaillierte Bestellübersicht", 14, true);
+
+    if (orders.length === 0) {
+      line("Keine Bestellungen im ausgewählten Zeitraum.");
+    }
 
     for (const order of orders) {
       if (y < 130) newPage();
@@ -352,7 +371,6 @@ export async function POST(request) {
 
       for (const item of Array.isArray(order.items)
         ? order.items : []) {
-
         line(
           item.quantity + " x " +
           item.name + " - " +
@@ -360,14 +378,10 @@ export async function POST(request) {
         );
       }
 
-      line(
-        "Liefergebühr: " +
-        money(order.delivery_fee)
-      );
+      line("Liefergebühr: " + money(order.delivery_fee));
 
       line(
-        "Gesamt: " +
-        money(order.total_amount),
+        "Gesamt: " + money(order.total_amount),
         12,
         true
       );
@@ -390,11 +404,15 @@ export async function POST(request) {
 
     const bytes = await pdf.save();
 
+    const filename = String(
+      restaurant.slug || restaurant_id
+    ).replace(/[^a-zA-Z0-9_-]/g, "_");
+
     return new Response(bytes, {
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition":
-          `attachment; filename="Statistik_${restaurant_id}_${from}_${to}.pdf"`,
+          `attachment; filename="Statistik_${filename}_${from}_${to}.pdf"`,
         "Cache-Control": "private, no-store"
       }
     });
