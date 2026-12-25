@@ -103,7 +103,18 @@ export default function Laden() {
                 justifyContent: "space-between",
                 gap: 12
               }}>
-                <strong>{item.name}</strong>
+                <div>
+  <strong>{item.name}</strong>
+  {item.description && (
+    <div style={{
+      fontSize: 13,
+      color: "#64748b",
+      marginTop: 5
+    }}>
+      {item.description}
+    </div>
+  )}
+</div>
                 <strong>
                   {Number(item.price).toLocaleString(
                     "de-DE",
