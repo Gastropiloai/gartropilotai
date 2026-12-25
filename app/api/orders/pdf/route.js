@@ -120,30 +120,29 @@ export async function POST(request) {
     ).toISOString();
 
     const orders = [];
-    let lastId = null;
+let lastId = null;
 
-    while (true) {
-      let query = supabase
-        .from("orders")
-        .select("id, created_at, order_type, items, total_amount, status, archived_at")
-        .eq("restaurant_id", membership.restaurant_id)
-        .gte("created_at", start)
-        .lt("created_at", end)
-        .order("id", { ascending: true })
-        .limit(500);
+while (true) {
+  let query = supabase.rpc("get_pdf_orders", {
+    p_restaurant_id: membership.restaurant_id,
+    p_from: from,
+    p_to: to
+  })
+    .order("id", { ascending: true })
+    .limit(500);
 
-      if (lastId !== null) {
-        query = query.gt("id", lastId);
-      }
+  if (lastId !== null) {
+    query = query.gt("id", lastId);
+  }
 
-      const { data, error } = await query;
+  const { data, error } = await query;
 
-      if (error) throw error;
-      if (!data?.length) break;
+  if (error) throw error;
+  if (!data?.length) break;
 
-      orders.push(...data);
-      lastId = data[data.length - 1].id;
-    }
+  orders.push(...data);
+  lastId = data[data.length - 1].id;
+}
 
     const pdf = await PDFDocument.create();
     const font = await pdf.embedFont(StandardFonts.Helvetica);
