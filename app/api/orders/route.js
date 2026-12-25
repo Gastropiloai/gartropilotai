@@ -3,23 +3,6 @@ import { POST as pruefeLiefergebiet } from "../liefergebiet/route";
 
 export const runtime = "nodejs";
 
-const produkte = new Map([
-  [1, ["Döner Hähnchen groß", 750]],
-  [2, ["Döner Kalb groß", 800]],
-  [3, ["Döner Gemischt groß", 800]],
-  [4, ["Döner Hähnchen mini", 500]],
-  [5, ["Lahmacun", 700]],
-  [6, ["Lahmacun mit Dönerfleisch", 900]],
-  [7, ["Pizza Margherita", 800]],
-  [8, ["Pizza Salami", 900]],
-  [9, ["Pizza Tonno", 950]],
-  [10, ["Pizza Döner", 1000]],
-  [11, ["Cola 0,33 l", 250]],
-  [12, ["Fanta 0,33 l", 250]],
-  [13, ["Sprite 0,33 l", 250]],
-  [14, ["Ayran", 200]]
-]);
-
 function fehler(error, status = 400) {
   return Response.json({ error }, { status });
 }
@@ -30,6 +13,15 @@ export async function POST(request) {
 
     if (!body || typeof body !== "object") {
       return fehler("Ungültige Bestellung.");
+    }
+
+    const slug = body.slug;
+
+    if (
+      typeof slug !== "string" ||
+      !/^[a-z0-9-]{1,100}$/.test(slug)
+    ) {
+      return fehler("Ungültiges Restaurant.");
     }
 
     const art = body.order_type;
@@ -52,43 +44,101 @@ export async function POST(request) {
     if (
       !Array.isArray(body.items) ||
       body.items.length === 0 ||
-      body.items.length > 14
+      body.items.length > 100
     ) {
       return fehler("Ungültiger Warenkorb.");
     }
 
-    let warenwert = 0;
-    const items = [];
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!supabaseUrl || !supabaseKey) {
+      return fehler("Datenbank nicht konfiguriert.", 500);
+    }
+
+    const supabase = createClient(
+      supabaseUrl,
+      supabaseKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false
+        }
+      }
+    );
+
+    const { data: restaurant, error: restaurantError } =
+      await supabase
+        .from("restaurants")
+        .select("id, delivery_enabled, min_order_amount")
+        .eq("slug", slug)
+        .eq("active", true)
+        .maybeSingle();
+
+    if (restaurantError) throw restaurantError;
+
+    if (!restaurant) {
+      return fehler("Restaurant nicht verfügbar.", 404);
+    }
+
     const ids = new Set();
 
     for (const item of body.items) {
-      if (!item || typeof item !== "object") {
-        return fehler("Ungültiges Produkt.");
-      }
-
-      const produkt = produkte.get(item.id);
-      const menge = item.quantity;
-
       if (
-        !produkt ||
-        ids.has(item.id) ||
-        !Number.isInteger(menge) ||
-        menge < 1 ||
-        menge > 99
+        !item ||
+        typeof item.id !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.id) ||
+        ids.has(item.id.toLowerCase()) ||
+        !Number.isInteger(item.quantity) ||
+        item.quantity < 1 ||
+        item.quantity > 99
       ) {
         return fehler("Ungültiges Produkt oder Menge.");
       }
 
-      ids.add(item.id);
+      ids.add(item.id.toLowerCase());
+    }
 
-      const [name, preis] = produkt;
+    const { data: produkte, error: produktError } =
+      await supabase
+        .from("menu_items")
+        .select("id, name, price, category_id")
+        .eq("restaurant_id", restaurant.id)
+        .eq("active", true)
+        .in("id", [...ids]);
 
-      warenwert += preis * menge;
+    if (produktError) throw produktError;
+
+    if (!produkte || produkte.length !== ids.size) {
+      return fehler("Ein Produkt ist nicht verfügbar.", 409);
+    }
+
+    const produktMap = new Map(
+      produkte.map(p => [String(p.id).toLowerCase(), p])
+    );
+
+    let warenwert = 0;
+    const items = [];
+
+    for (const item of body.items) {
+      const produkt = produktMap.get(item.id.toLowerCase());
+
+      if (!produkt || produkt.price == null) {
+        return fehler("Produkt nicht verfügbar.", 409);
+      }
+
+      const preis = Math.round(Number(produkt.price) * 100);
+
+      if (!Number.isSafeInteger(preis) || preis < 0) {
+        return fehler("Ungültiger Produktpreis.", 503);
+      }
+
+      warenwert += preis * item.quantity;
 
       items.push({
-        id: item.id,
-        name,
-        quantity: menge,
+        id: produkt.id,
+        name: produkt.name,
+        quantity: item.quantity,
         price: preis / 100
       });
     }
@@ -110,8 +160,26 @@ export async function POST(request) {
     }
 
     if (art === "Lieferung") {
-      if (warenwert < 2000) {
-        return fehler("Mindestbestellwert: 20 Euro.");
+      if (restaurant.delivery_enabled !== true) {
+        return fehler("Dieses Restaurant bietet keine Lieferung an.");
+      }
+
+      const minimum = Math.round(
+        Number(restaurant.min_order_amount) * 100
+      );
+
+      if (
+        restaurant.min_order_amount == null ||
+        !Number.isSafeInteger(minimum) ||
+        minimum < 0
+      ) {
+        return fehler("Lieferbedingungen nicht konfiguriert.", 503);
+      }
+
+      if (warenwert < minimum) {
+        return fehler(
+          `Mindestbestellwert: ${(minimum / 100).toFixed(2)} Euro.`
+        );
       }
 
       if (
@@ -131,6 +199,7 @@ export async function POST(request) {
             "Content-Type": "application/json"
           },
           body: JSON.stringify({
+            slug,
             adresse: lieferadresse
           })
         })
@@ -140,29 +209,30 @@ export async function POST(request) {
 
       if (!pruefung.ok) {
         return fehler(
-          "Lieferadresse konnte nicht geprüft werden.",
-          pruefung.status === 503 ? 503 : 422
+          ergebnis.error || "Lieferadresse konnte nicht geprüft werden.",
+          pruefung.status
         );
       }
 
-      const km = ergebnis.entfernungKm;
-
-      if (
-        ergebnis.lieferbar !== true ||
-        !Number.isFinite(km) ||
-        km < 0 ||
-        km > 7
-      ) {
+      if (ergebnis.lieferbar !== true) {
         return fehler("Adresse außerhalb des Liefergebiets.");
       }
 
-      if (km <= 2) liefergebuehr = 200;
-      else if (km <= 4) liefergebuehr = 300;
-      else if (km <= 5) liefergebuehr = 400;
-      else liefergebuehr = 500;
+      if (
+        typeof ergebnis.liefergebuehr !== "number" ||
+        !Number.isFinite(ergebnis.liefergebuehr) ||
+        ergebnis.liefergebuehr < 0
+      ) {
+        return fehler("Ungültige Liefergebühr.", 503);
+      }
+
+      liefergebuehr = Math.round(
+        ergebnis.liefergebuehr * 100
+      );
     }
 
-    const gesamtpreis = (warenwert + liefergebuehr) / 100;
+    const gesamtpreis =
+      (warenwert + liefergebuehr) / 100;
 
     if (
       typeof body.total_amount !== "number" ||
@@ -173,27 +243,6 @@ export async function POST(request) {
         "Bestellpreis hat sich geändert. Bitte erneut prüfen.",
         409
       );
-    }
-
-    const supabaseUrl = process.env.SUPABASE_URL;
-    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    if (!supabaseUrl || !supabaseKey) {
-      return fehler("Datenbank nicht konfiguriert.", 500);
-    }
-
-    const supabase = createClient(supabaseUrl, supabaseKey);
-
-    const { data: restaurant, error: restaurantError } =
-      await supabase
-        .from("restaurants")
-        .select("id")
-        .eq("slug", "doener-point")
-        .eq("active", true)
-        .single();
-
-    if (restaurantError || !restaurant) {
-      return fehler("Restaurant nicht verfügbar.", 503);
     }
 
     const { data, error } = await supabase
