@@ -21,7 +21,61 @@ export default function Laden() {
   const [orderType, setOrderType] = useState("Abholung");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
+  <input
+  style={inputStyle}
+  placeholder="Straße"
+  value={street}
+  maxLength={120}
+  onChange={event => {
+    setStreet(event.target.value);
+    setDelivery(null);
+    setMessage("");
+  }}
+  required
+/>
+
+<input
+  style={inputStyle}
+  placeholder="Hausnummer"
+  value={houseNumber}
+  maxLength={15}
+  onChange={event => {
+    setHouseNumber(event.target.value);
+    setDelivery(null);
+    setMessage("");
+  }}
+  required
+/>
+
+<input
+  style={inputStyle}
+  placeholder="Postleitzahl"
+  value={postalCode}
+  inputMode="numeric"
+  pattern="[0-9]{5}"
+  maxLength={5}
+  onChange={event => {
+    setPostalCode(
+      event.target.value.replace(/\D/g, "")
+    );
+    setDelivery(null);
+    setMessage("");
+  }}
+  required
+/>
+
+<input
+  style={inputStyle}
+  placeholder="Ort"
+  value={city}
+  maxLength={100}
+  onChange={event => {
+    setCity(event.target.value);
+    setDelivery(null);
+    setMessage("");
+  }}
+  required
+/>
   const [table, setTable] = useState("1");
   const [notes, setNotes] = useState("");
 
@@ -135,7 +189,12 @@ export default function Laden() {
     setMessage("");
     setDelivery(null);
 
-    if (address.trim().length < 8) {
+   if (
+  !street.trim() ||
+  !houseNumber.trim() ||
+  !/^\d{5}$/.test(postalCode.trim()) ||
+  !city.trim()
+) {
       setMessage("Bitte vollständige Adresse eingeben.");
       return;
     }
@@ -526,19 +585,56 @@ export default function Laden() {
 
                 {orderType === "Lieferung" && (
                   <>
-                    <input
-                      style={inputStyle}
-                      placeholder="Straße, Hausnummer, PLZ, Ort"
-                      value={address}
-                      maxLength={300}
-                      onChange={event => {
-                        setAddress(event.target.value);
-                        setDelivery(null);
-                        setMessage("");
-                      }}
-                      required
-                    />
+                   <input
+  style={inputStyle}
+  placeholder="Straße"
+  value={street}
+  onChange={event => {
+    setStreet(event.target.value);
+    setDelivery(null);
+    setMessage("");
+  }}
+  required
+/>
 
+<input
+  style={inputStyle}
+  placeholder="Hausnummer"
+  value={houseNumber}
+  onChange={event => {
+    setHouseNumber(event.target.value);
+    setDelivery(null);
+    setMessage("");
+  }}
+  required
+/>
+
+<input
+  style={inputStyle}
+  placeholder="Postleitzahl"
+  value={postalCode}
+  inputMode="numeric"
+  pattern="[0-9]{5}"
+  maxLength={5}
+  onChange={event => {
+    setPostalCode(event.target.value.replace(/\D/g, ""));
+    setDelivery(null);
+    setMessage("");
+  }}
+  required
+/>
+
+<input
+  style={inputStyle}
+  placeholder="Ort"
+  value={city}
+  onChange={event => {
+    setCity(event.target.value);
+    setDelivery(null);
+    setMessage("");
+  }}
+  required
+/>
                     <button
                       type="button"
                       style={buttonStyle}
