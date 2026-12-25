@@ -20,120 +20,105 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-const [restaurantName, setRestaurantName] = useState("");
-const [userEmail, setUserEmail] = useState("");
+
+  const [restaurantName, setRestaurantName] = useState("");
+  const [userEmail, setUserEmail] = useState("");
   const [restaurantId, setRestaurantId] = useState(null);
+
   const [pdfFrom, setPdfFrom] = useState("");
-const [pdfTo, setPdfTo] = useState("");
-const [pdfLoading, setPdfLoading] = useState(false);
-  async function loadOrders() {
+  const [pdfTo, setPdfTo] = useState("");
+  const [pdfLoading, setPdfLoading] = useState(false);
+
+  async function loadOrders(id) {
+    if (!id) {
+      setOrders([]);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError("");
 
-   const { data, error } = await supabase
-  .from("orders")
-  .select("*")
-  .is("archived_at", null)
-  .order("created_at", { ascending: false });
+    try {
+      const { data, error } = await supabase
+        .from("orders")
+        .select("*")
+        .eq("restaurant_id", id)
+        .is("archived_at", null)
+        .order("created_at", { ascending: false });
 
-    if (error) {
-      setError(error.message);
-      setOrders([]);
-    } else {
+      if (error) throw error;
+
       setOrders(data || []);
+    } catch (err) {
+      setError(err.message);
+      setOrders([]);
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
-  }
-async function downloadOrdersPDF() {
-  if (!verified || !restaurantId || pdfLoading) return;
-
-  if (!pdfFrom || !pdfTo || pdfFrom > pdfTo) {
-    setError("Bitte einen gültigen Zeitraum auswählen.");
-    return;
   }
 
-  setPdfLoading(true);
-  setError("");
-
-  try {
-    const { data } = await supabase.auth.getSession();
-
-    if (!data.session) {
-      throw new Error("Bitte erneut anmelden.");
-    }
-
-    const response = await fetch("/api/orders/pdf", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${data.session.access_token}`
-      },
-      body: JSON.stringify({
-        from: pdfFrom,
-        to: pdfTo
-      })
-    });
-
-    if (!response.ok) {
-      throw new Error("PDF konnte nicht erstellt werden.");
-    }
-
-    const blob = await response.blob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = `Bestellungen_${pdfFrom}_${pdfTo}.pdf`;
-    link.click();
-
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  } catch (error) {
-    setError(error.message);
-  } finally {
-    setPdfLoading(false);
-  }
-}
   useEffect(() => {
     let active = true;
 
     async function initialize() {
-      const { data, error } =
-        await supabase.auth.getUser();
+      try {
+        const { data, error } =
+          await supabase.auth.getUser();
 
-      if (!active) return;
+        if (!active) return;
 
-      if (error || !data?.user) {
-        window.location.replace("/login");
-        return;
+        if (error || !data?.user) {
+          window.location.replace("/login");
+          return;
+        }
+
+        setUserEmail(data.user.email || "");
+
+        const {
+          data: membership,
+          error: membershipError
+        } = await supabase
+          .from("restaurant_users")
+          .select("restaurant_id, restaurants(name)")
+          .eq("user_id", data.user.id)
+          .maybeSingle();
+
+        if (!active) return;
+
+        if (membershipError) throw membershipError;
+
+        if (!membership?.restaurant_id) {
+          setError("Kein Restaurant zugeordnet.");
+          setLoading(false);
+          return;
+        }
+
+        setRestaurantId(membership.restaurant_id);
+        setRestaurantName(
+          membership.restaurants?.name || "Restaurant"
+        );
+
+        setVerified(true);
+
+        await loadOrders(membership.restaurant_id);
+
+      } catch (err) {
+        if (active) {
+          setError(err.message);
+          setLoading(false);
+        }
       }
-setUserEmail(data.user.email || "");
-
-const { data: membership, error: membershipError } =
-  await supabase
-    .from("restaurant_users")
-   .select("restaurant_id, restaurants(name)")
-    .eq("user_id", data.user.id)
-    .maybeSingle();
-
-if (!active) return;
-setRestaurantId(membershipError ? null : membership?.restaurant_id || null);
-setRestaurantName(
-  membershipError
-    ? "Restaurant nicht verfügbar"
-    : membership?.restaurants?.name || "Nicht zugeordnet"
-);
-      setVerified(true);
-      await loadOrders();
     }
 
     initialize();
 
     const { data: { subscription } } =
-      supabase.auth.onAuthStateChange((event) => {
+      supabase.auth.onAuthStateChange(event => {
         if (event === "SIGNED_OUT") {
           setOrders([]);
           setVerified(false);
+          setRestaurantId(null);
           window.location.replace("/login");
         }
       });
@@ -143,47 +128,112 @@ setRestaurantName(
       subscription.unsubscribe();
     };
   }, []);
-async function resetOrders() {
-  if (!restaurantId || busy) return;
 
-  if (!window.confirm("Abgeschlossene Bestellungen zurücksetzen?")) return;
+  async function downloadOrdersPDF() {
+    if (!verified || !restaurantId || pdfLoading) return;
 
-  setBusy(true);
-  setError("");
+    if (!pdfFrom || !pdfTo || pdfFrom > pdfTo) {
+      setError("Bitte einen gültigen Zeitraum auswählen.");
+      return;
+    }
 
-  try {
-    const { error } = await supabase.rpc(
-      "archive_completed_orders",
-      { p_restaurant_id: restaurantId }
-    );
+    setPdfLoading(true);
+    setError("");
 
-    if (error) throw error;
+    try {
+      const { data } = await supabase.auth.getSession();
 
-    await loadOrders();
-  } catch (error) {
-    setError(error.message);
-  } finally {
-    setBusy(false);
+      if (!data.session) {
+        throw new Error("Bitte erneut anmelden.");
+      }
+
+      const response = await fetch("/api/orders/pdf", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${data.session.access_token}`
+        },
+        body: JSON.stringify({
+          from: pdfFrom,
+          to: pdfTo
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error("PDF konnte nicht erstellt werden.");
+      }
+
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = `Bestellungen_${pdfFrom}_${pdfTo}.pdf`;
+      link.click();
+
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPdfLoading(false);
+    }
   }
-}
-  async function updateStatus(order) {
-    const status = nextStatus[order.status];
-    if (!status || busy) return;
+
+  async function resetOrders() {
+    if (!verified || !restaurantId || busy) return;
+
+    if (!window.confirm(
+      "Abgeschlossene Bestellungen zurücksetzen?"
+    )) return;
 
     setBusy(true);
     setError("");
 
-    const { data, error } = await supabase
-      .from("orders")
-      .update({ status })
-      .eq("id", order.id)
-      .eq("status", order.status)
-      .select("id, status")
-      .single();
+    try {
+      const { error } = await supabase.rpc(
+        "archive_completed_orders",
+        { p_restaurant_id: restaurantId }
+      );
 
-    if (error) {
-      setError(error.message);
-    } else {
+      if (error) throw error;
+
+      await loadOrders(restaurantId);
+
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateStatus(order) {
+    const status = nextStatus[order.status];
+
+    if (
+      !verified ||
+      !restaurantId ||
+      !status ||
+      busy ||
+      order.restaurant_id !== restaurantId
+    ) return;
+
+    setBusy(true);
+    setError("");
+
+    try {
+      const { data, error } = await supabase
+        .from("orders")
+        .update({ status })
+        .eq("id", order.id)
+        .eq("restaurant_id", restaurantId)
+        .eq("status", order.status)
+        .is("archived_at", null)
+        .select("id, status")
+        .single();
+
+      if (error) throw error;
+
       setOrders(previous =>
         previous.map(item =>
           item.id === data.id
@@ -191,9 +241,12 @@ async function resetOrders() {
             : item
         )
       );
-    }
 
-    setBusy(false);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function logout() {
@@ -214,7 +267,18 @@ async function resetOrders() {
   }
 
   if (!verified) {
-    return <p>Anmeldung wird geprüft...</p>;
+    return (
+      <main style={{ padding: 24 }}>
+        {error ? (
+          <>
+            <p style={{ color: "red" }}>{error}</p>
+            <button onClick={logout}>Abmelden</button>
+          </>
+        ) : (
+          <p>Anmeldung wird geprüft...</p>
+        )}
+      </main>
+    );
   }
 
   return (
@@ -224,24 +288,31 @@ async function resetOrders() {
       maxWidth: 900,
       margin: "auto"
     }}>
+
       <h1>GastroPilot AI</h1>
-<h2>Restaurant: {restaurantName}</h2>
-<p>Angemeldet als: {userEmail}</p>
+      <h2>Restaurant: {restaurantName}</h2>
+      <p>Angemeldet als: {userEmail}</p>
+
       <h2>Bestellverwaltung</h2>
-<a href="/admin/menu" style={{
-  display: "inline-block",
-  padding: "12px 18px",
-  background: "#166534",
-  color: "white",
-  borderRadius: 8,
-  textDecoration: "none",
-  marginBottom: 15
-}}>
-  Speisekarte verwalten
-</a>
+
+      <a href="/admin/menu" style={{
+        display: "inline-block",
+        padding: "12px 18px",
+        background: "#166534",
+        color: "white",
+        borderRadius: 8,
+        textDecoration: "none",
+        marginBottom: 15
+      }}>
+        Speisekarte verwalten
+      </a>
+
       <p>Bestellungen: {orders.length}</p>
 
-      <button onClick={loadOrders} disabled={loading || busy}>
+      <button
+        onClick={() => loadOrders(restaurantId)}
+        disabled={loading || busy || !restaurantId}
+      >
         Aktualisieren
       </button>
 
@@ -250,52 +321,65 @@ async function resetOrders() {
       <button onClick={logout}>
         Abmelden
       </button>
-<button
-  onClick={resetOrders}
-  disabled={loading || busy || !restaurantId}
-  style={{ marginLeft: "10px", color: "red" }}
->
-  Bestellungen zurücksetzen
-</button>
-      <div style={{ marginTop: 20, padding: 15,
-  border: "1px solid #ddd", borderRadius: 8 }}>
 
-  <h3>Bestellungen als PDF</h3>
-  <p>Zeitraum: maximal die letzten 3 Monate</p>
+      <button
+        onClick={resetOrders}
+        disabled={loading || busy || !restaurantId}
+        style={{ marginLeft: 10, color: "red" }}
+      >
+        Bestellungen zurücksetzen
+      </button>
 
-  <label>Von: </label>
-  <input
-    type="date"
-    value={pdfFrom}
-    onChange={(e) => setPdfFrom(e.target.value)}
-  />
+      <div style={{
+        marginTop: 20,
+        padding: 15,
+        border: "1px solid #ddd",
+        borderRadius: 8
+      }}>
 
-  <label> Bis: </label>
-  <input
-    type="date"
-    value={pdfTo}
-    onChange={(e) => setPdfTo(e.target.value)}
-  />
+        <h3>Bestellungen als PDF</h3>
+        <p>Zeitraum: maximal die letzten 3 Monate</p>
 
-  <button
-    onClick={downloadOrdersPDF}
-    disabled={pdfLoading || !restaurantId || !pdfFrom || !pdfTo}
-    style={{
-      marginLeft: 10,
-      background: "#166534",
-      color: "white",
-      padding: "10px 15px",
-      borderRadius: 8,
-      border: "none"
-    }}
-  >
-    {pdfLoading
-      ? "PDF wird erstellt..."
-      : "PDF herunterladen"}
-  </button>
-</div>
+        <label>Von: </label>
+        <input
+          type="date"
+          value={pdfFrom}
+          onChange={e => setPdfFrom(e.target.value)}
+        />
+
+        <label> Bis: </label>
+        <input
+          type="date"
+          value={pdfTo}
+          onChange={e => setPdfTo(e.target.value)}
+        />
+
+        <button
+          onClick={downloadOrdersPDF}
+          disabled={
+            pdfLoading ||
+            !restaurantId ||
+            !pdfFrom ||
+            !pdfTo
+          }
+          style={{
+            marginLeft: 10,
+            background: "#166534",
+            color: "white",
+            padding: "10px 15px",
+            borderRadius: 8,
+            border: "none"
+          }}
+        >
+          {pdfLoading
+            ? "PDF wird erstellt..."
+            : "PDF herunterladen"}
+        </button>
+
+      </div>
+
       {error && (
-        <p style={{ color: "red" }}>
+        <p role="alert" style={{ color: "red" }}>
           Fehler: {error}
         </p>
       )}
@@ -312,8 +396,10 @@ async function resetOrders() {
           borderRadius: 12,
           padding: 18,
           marginTop: 16,
-          background: "#fafafa"
+          background: "#fafafa",
+          color: "#172033"
         }}>
+
           <h3>Bestellung #{order.id}</h3>
 
           <p>
@@ -323,6 +409,7 @@ async function resetOrders() {
 
           <p>
             <strong>{order.order_type}</strong>
+
             {order.table_number &&
               ` – Tisch ${order.table_number}`}
           </p>
@@ -333,6 +420,27 @@ async function resetOrders() {
 
           {order.customer_phone && (
             <p>Telefon: {order.customer_phone}</p>
+          )}
+
+          {order.order_type === "Lieferung" && (
+            <div style={{
+              background: "#dcfce7",
+              color: "#14532d",
+              padding: 12,
+              borderRadius: 8,
+              marginBottom: 15
+            }}>
+              <strong>Lieferadresse</strong>
+
+              <p>
+                {order.delivery_address ||
+                  "Keine Adresse hinterlegt"}
+              </p>
+
+              <p>
+                Liefergebühr: {money(order.delivery_fee)}
+              </p>
+            </div>
           )}
 
           <ul>
@@ -378,8 +486,10 @@ async function resetOrders() {
                 : "Abschließen"}
             </button>
           )}
+
         </section>
       ))}
+
     </main>
   );
 }
