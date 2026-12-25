@@ -41,6 +41,53 @@ const [statistics, setStatistics] = useState(null);
 const [showStatistics, setShowStatistics] = useState(false);
 const [statisticsLoading, setStatisticsLoading] = useState(false);
 const [statisticsError, setStatisticsError] = useState("");
+const [pdfFrom, setPdfFrom] = useState("");
+const [pdfTo, setPdfTo] = useState("");
+const [pdfLoading, setPdfLoading] = useState(false);
+const [pdfError, setPdfError] = useState("");
+
+async function downloadStatisticsPDF() {
+  if (!authorized || !selectedRestaurantId || pdfLoading) return;
+  setPdfError("");
+  if (!pdfFrom || !pdfTo || pdfFrom > pdfTo) {
+    setPdfError("Bitte einen gültigen Zeitraum auswählen.");
+    return;
+  }
+  setPdfLoading(true);
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error || !data.session) throw new Error("Bitte erneut anmelden.");
+    const response = await fetch("/api/super-admin/statistics/pdf", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${data.session.access_token}`
+      },
+      body: JSON.stringify({ restaurant_id: selectedRestaurantId, from: pdfFrom, to: pdfTo })
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => null);
+      throw new Error(result?.error || "PDF konnte nicht erstellt werden.");
+    }
+    if (!response.headers.get("content-type")?.includes("application/pdf")) {
+      throw new Error("Ungültige PDF-Antwort.");
+    }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    const name = (restaurants.find(r => r.id === selectedRestaurantId)?.name || "Restaurant").replace(/[^a-zA-Z0-9_-]/g, "_");
+    link.href = url;
+    link.download = `Statistik_${name}_${pdfFrom}_${pdfTo}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (err) {
+    setPdfError(err.message);
+  } finally {
+    setPdfLoading(false);
+  }
+}
+
   useEffect(() => {
     let active = true;
 
@@ -765,10 +812,11 @@ if (restaurantResponse.ok && restaurantResult.success === true) {
       <>
         <select
           value={selectedRestaurantId}
-          disabled={statisticsLoading || restaurantLoading}
+          disabled={statisticsLoading || restaurantLoading || pdfLoading}
           onChange={(e) => {
             const id = e.target.value;
             setSelectedRestaurantId(id);
+            setPdfError("");
             setStatistics(null);
             setStatisticsError("");
             if (id) loadStatistics(id);
@@ -793,6 +841,26 @@ if (restaurantResponse.ok && restaurantResult.success === true) {
             <p>Abgeschlossen: {statistics.completed}</p>
             <p>Archiviert: {statistics.archived}</p>
             <p>Bestellwert: {statistics.revenue.toFixed(2)} €</p>
+            <p style={{ fontSize: 12 }}>Übersicht: alle geladenen Bestellungen</p>
+            <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
+              <strong>Statistik als PDF</strong>
+              <p>Zeitraum: maximal die letzten 3 Monate</p>
+              <label>Von:
+                <input type="date" value={pdfFrom} disabled={pdfLoading}
+                  onChange={e => { setPdfFrom(e.target.value); setPdfError(""); }} />
+              </label>
+              <label>Bis:
+                <input type="date" value={pdfTo} disabled={pdfLoading}
+                  onChange={e => { setPdfTo(e.target.value); setPdfError(""); }} />
+              </label>
+              <button type="button" style={{ ...buttonStyle, background: "#15803d" }}
+                onClick={downloadStatisticsPDF}
+                disabled={pdfLoading || !selectedRestaurantId || !pdfFrom || !pdfTo || pdfFrom > pdfTo}>
+                {pdfLoading ? "PDF wird erstellt..." : "PDF herunterladen"}
+              </button>
+              {pdfError && <p role="alert" style={{ color: "#dc2626" }}>{pdfError}</p>}
+            </div>
+
           </div>
         )}
       </>
