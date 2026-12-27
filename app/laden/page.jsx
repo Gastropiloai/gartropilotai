@@ -359,6 +359,26 @@ const address = `${street.trim()} ${houseNumber.trim()}, ${postalCode.trim()} ${
               }}>
 
                 <div>
+                 {item.image_url && (
+  <img
+    src={item.image_url}
+    alt={item.name}
+    loading="lazy"
+    referrerPolicy="no-referrer"
+    onError={e => {
+      e.currentTarget.style.display = "none";
+    }}
+    style={{
+      display: "block",
+      width: "140px",
+      maxWidth: "100%",
+      height: "100px",
+      objectFit: "cover",
+      borderRadius: "10px",
+      marginBottom: "10px"
+    }}
+  />
+)} 
                   <strong>{item.name}</strong>
 
                   {item.description && (
