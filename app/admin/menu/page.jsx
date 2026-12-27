@@ -21,6 +21,7 @@ export default function MenuPage() {
   const [description, setDescription] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [error, setError] = useState("");
+  const [imageErrors, setImageErrors] = useState({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [userEmail, setUserEmail] = useState("");
@@ -244,86 +245,95 @@ export default function MenuPage() {
       setBusy(false);
     }
   }
-  async function changeItemImage(item, file, remove = false) {
-    if (busy || !restaurantId) return;
+async function changeItemImage(item, file, remove = false) {
+  if (busy || !restaurantId) return;
 
-    if (item.restaurant_id !== restaurantId) {
-      setError("Kein Zugriff auf dieses Produkt.");
+  const showImageError = (message) => {
+    setImageErrors(prev => ({
+      ...prev,
+      [item.id]: message
+    }));
+  };
+
+  showImageError("");
+
+  if (item.restaurant_id !== restaurantId) {
+    showImageError("Kein Zugriff auf dieses Produkt.");
+    return;
+  }
+
+  if (!remove && !file) return;
+
+  const extensions = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/webp": "webp"
+  };
+
+  if (!remove) {
+    if (!extensions[file.type]) {
+      showImageError("Nur PNG, JPG und WebP erlaubt.");
       return;
     }
 
-    if (!remove && !file) return;
-
-    const extensions = {
-      "image/png": "png",
-      "image/jpeg": "jpg",
-      "image/webp": "webp"
-    };
-
-    if (!remove) {
-      if (!extensions[file.type]) {
-        setError("Nur PNG, JPG und WebP erlaubt.");
-        return;
-      }
-
-      if (file.size > 2 * 1024 * 1024) {
-        setError("Das Bild darf maximal 2 MB groß sein.");
-        return;
-      }
-    }
-
-    if (remove && !window.confirm(
-      "Produktbild wirklich entfernen?"
-    )) return;
-
-    setBusy(true);
-    setError("");
-
-    try {
-      let imageUrl = null;
-
-      if (!remove) {
-        const path =
-          restaurantId + "/" +
-          crypto.randomUUID() + "." +
-          extensions[file.type];
-
-        const { error: uploadError } =
-          await supabase.storage
-            .from("menu-images")
-            .upload(path, file, {
-              contentType: file.type,
-              upsert: false
-            });
-
-        if (uploadError) throw uploadError;
-
-        const { data } = supabase.storage
-          .from("menu-images")
-          .getPublicUrl(path);
-
-        imageUrl = data.publicUrl;
-      }
-
-      const { error: updateError } =
-        await supabase
-          .from("menu_items")
-          .update({ image_url: imageUrl })
-          .eq("id", item.id)
-          .eq("restaurant_id", restaurantId)
-          .select("id")
-          .single();
-
-      if (updateError) throw updateError;
-
-      await loadMenu(restaurantId);
-
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
+    if (file.size > 2 * 1024 * 1024) {
+      showImageError("Das Bild darf maximal 2 MB groß sein.");
+      return;
     }
   }
+
+  if (remove && !window.confirm(
+    "Produktbild wirklich entfernen?"
+  )) return;
+
+  setBusy(true);
+  setError("");
+
+  try {
+    let imageUrl = null;
+
+    if (!remove) {
+      const path =
+        restaurantId + "/" +
+        crypto.randomUUID() + "." +
+        extensions[file.type];
+
+      const { error: uploadError } =
+        await supabase.storage
+          .from("menu-images")
+          .upload(path, file, {
+            contentType: file.type,
+            upsert: false
+          });
+
+      if (uploadError) throw uploadError;
+
+      const { data } = supabase.storage
+        .from("menu-images")
+        .getPublicUrl(path);
+
+      imageUrl = data.publicUrl;
+    }
+
+    const { error: updateError } =
+      await supabase
+        .from("menu_items")
+        .update({ image_url: imageUrl })
+        .eq("id", item.id)
+        .eq("restaurant_id", restaurantId)
+        .select("id")
+        .single();
+
+    if (updateError) throw updateError;
+
+    await loadMenu(restaurantId);
+
+  } catch (e) {
+    showImageError(e.message || "Bild konnte nicht gespeichert werden.");
+  } finally {
+    setBusy(false);
+  }
+}
   const inputStyle = {
     padding: "12px",
     border: "1px solid #ccc",
@@ -581,6 +591,19 @@ export default function MenuPage() {
     </button>
   )}
 </div>
+              {imageErrors[item.id] && (
+  <p
+    role="alert"
+    style={{
+      color: "#dc2626",
+      fontSize: "14px",
+      fontWeight: "600",
+      marginTop: "8px"
+    }}
+  >
+    {imageErrors[item.id]}
+  </p>
+)}    
                   <p>
                     {Number(item.price).toLocaleString("de-DE", {
                       style: "currency",
