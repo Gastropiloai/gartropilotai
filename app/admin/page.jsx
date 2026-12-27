@@ -24,7 +24,10 @@ export default function AdminPage() {
   const [restaurantName, setRestaurantName] = useState("");
   const [userEmail, setUserEmail] = useState("");
   const [restaurantId, setRestaurantId] = useState(null);
-
+  const [logoUrl, setLogoUrl] = useState("");
+  const [restaurantRole, setRestaurantRole] = useState("");
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [logoError, setLogoError] = useState("");
   const [pdfFrom, setPdfFrom] = useState("");
   const [pdfTo, setPdfTo] = useState("");
   const [pdfLoading, setPdfLoading] = useState(false);
@@ -80,7 +83,7 @@ export default function AdminPage() {
           error: membershipError
         } = await supabase
           .from("restaurant_users")
-          .select("restaurant_id, restaurants(name)")
+          .select("restaurant_id, role, restaurants(name, logo_url)")
           .eq("user_id", data.user.id)
           .maybeSingle();
 
@@ -98,7 +101,8 @@ export default function AdminPage() {
         setRestaurantName(
           membership.restaurants?.name || "Restaurant"
         );
-
+setLogoUrl(membership.restaurants?.logo_url || "");
+setRestaurantRole(membership.role || "");
         setVerified(true);
 
         await loadOrders(membership.restaurant_id);
@@ -282,7 +286,99 @@ useEffect(() => {
       setBusy(false);
     }
   }
+async function uploadLogo(event) {
+  const file = event.target.files?.[0];
+  event.target.value = "";
 
+  if (!file || !verified || !restaurantId ||
+      restaurantRole !== "admin" || logoBusy) return;
+
+  setLogoError("");
+
+  const extensions = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/webp": "webp"
+  };
+
+  const extension = extensions[file.type];
+
+  if (!extension) {
+    setLogoError("Nur PNG, JPG und WebP erlaubt.");
+    return;
+  }
+
+  if (file.size > 2 * 1024 * 1024) {
+    setLogoError("Das Logo darf maximal 2 MB groß sein.");
+    return;
+  }
+
+  setLogoBusy(true);
+
+  try {
+    const path =
+      `${restaurantId}/${crypto.randomUUID()}.${extension}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from("restaurant-logos")
+      .upload(path, file, {
+        contentType: file.type,
+        upsert: false
+      });
+
+    if (uploadError) throw uploadError;
+
+    const { error: saveError } = await supabase.rpc(
+      "set_restaurant_logo",
+      {
+        p_restaurant_id: String(restaurantId),
+        p_logo_path: path
+      }
+    );
+
+    if (saveError) throw saveError;
+
+    const { data } = supabase.storage
+      .from("restaurant-logos")
+      .getPublicUrl(path);
+
+    setLogoUrl(data.publicUrl);
+
+  } catch (err) {
+    setLogoError(err.message);
+  } finally {
+    setLogoBusy(false);
+  }
+}
+
+async function removeLogo() {
+  if (!verified || !restaurantId ||
+      restaurantRole !== "admin" || logoBusy) return;
+
+  if (!window.confirm("Restaurant-Logo entfernen?")) return;
+
+  setLogoBusy(true);
+  setLogoError("");
+
+  try {
+    const { error } = await supabase.rpc(
+      "set_restaurant_logo",
+      {
+        p_restaurant_id: String(restaurantId),
+        p_logo_path: null
+      }
+    );
+
+    if (error) throw error;
+
+    setLogoUrl("");
+
+  } catch (err) {
+    setLogoError(err.message);
+  } finally {
+    setLogoBusy(false);
+  }
+}
   async function logout() {
     const { error } = await supabase.auth.signOut();
 
@@ -327,6 +423,74 @@ useEffect(() => {
         <div className="restaurantInfo">
           <h1>GastroPilot AI</h1>
           <h2>Restaurant: {restaurantName}</h2>
+          {logoUrl && (
+  <img
+    src={logoUrl}
+    alt={`${restaurantName} Logo`}
+    style={{
+      width: 150,
+      height: 100,
+      objectFit: "contain",
+      marginTop: 12,
+      marginBottom: 10
+    }}
+  />
+)}
+
+{restaurantRole === "admin" && (
+  <div style={{ marginTop: 10 }}>
+    <label
+      style={{
+        display: "inline-block",
+        background: "#166534",
+        color: "white",
+        padding: "8px 12px",
+        borderRadius: 6,
+        cursor: logoBusy ? "not-allowed" : "pointer",
+        fontSize: 13
+      }}
+    >
+      {logoBusy
+        ? "Bitte warten..."
+        : logoUrl
+          ? "Logo ändern"
+          : "Logo hochladen"}
+
+      <input
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        onChange={uploadLogo}
+        disabled={logoBusy}
+        style={{ display: "none" }}
+      />
+    </label>
+
+    {logoUrl && (
+      <button
+        type="button"
+        onClick={removeLogo}
+        disabled={logoBusy}
+        style={{
+          background: "#b91c1c",
+          color: "white",
+          border: "none",
+          borderRadius: 6,
+          padding: "8px 12px",
+          marginLeft: 6,
+          cursor: "pointer"
+        }}
+      >
+        Logo entfernen
+      </button>
+    )}
+
+    {logoError && (
+      <p role="alert" style={{ color: "red" }}>
+        {logoError}
+      </p>
+    )}
+  </div>
+)}
           <p>Angemeldet als: {userEmail}</p>
         </div>
         <div className="orderCounter" aria-live="polite">
