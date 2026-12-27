@@ -72,7 +72,7 @@ export default function Abholmonitor() {
     async function refreshOrders() {
       try {
         const { data, error } = await supabase
-          .rpc("get_display_orders", {
+         .rpc("get_display_orders_v2", {
             p_slug: slug
           });
 
@@ -396,7 +396,20 @@ export default function Abholmonitor() {
                     fontWeight: "bold"
                   }}
                 >
-                  {order.order_number}
+              {order.order_number}
+
+<div style={{
+  fontSize: "clamp(18px, 2.5vw, 36px)",
+  color: "#ffffff",
+  marginTop: 10,
+  fontWeight: "bold"
+}}>
+  {order.order_type === "Im Laden"
+    ? (order.table_number
+        ? `Für Tisch ${order.table_number}`
+        : "Tischservice")
+    : "Zum Abholen"}
+</div>
                 </div>
               ))}
             </div>
