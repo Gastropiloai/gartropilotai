@@ -244,7 +244,86 @@ export default function MenuPage() {
       setBusy(false);
     }
   }
+  async function changeItemImage(item, file, remove = false) {
+    if (busy || !restaurantId) return;
 
+    if (item.restaurant_id !== restaurantId) {
+      setError("Kein Zugriff auf dieses Produkt.");
+      return;
+    }
+
+    if (!remove && !file) return;
+
+    const extensions = {
+      "image/png": "png",
+      "image/jpeg": "jpg",
+      "image/webp": "webp"
+    };
+
+    if (!remove) {
+      if (!extensions[file.type]) {
+        setError("Nur PNG, JPG und WebP erlaubt.");
+        return;
+      }
+
+      if (file.size > 2 * 1024 * 1024) {
+        setError("Das Bild darf maximal 2 MB groß sein.");
+        return;
+      }
+    }
+
+    if (remove && !window.confirm(
+      "Produktbild wirklich entfernen?"
+    )) return;
+
+    setBusy(true);
+    setError("");
+
+    try {
+      let imageUrl = null;
+
+      if (!remove) {
+        const path =
+          restaurantId + "/" +
+          crypto.randomUUID() + "." +
+          extensions[file.type];
+
+        const { error: uploadError } =
+          await supabase.storage
+            .from("menu-images")
+            .upload(path, file, {
+              contentType: file.type,
+              upsert: false
+            });
+
+        if (uploadError) throw uploadError;
+
+        const { data } = supabase.storage
+          .from("menu-images")
+          .getPublicUrl(path);
+
+        imageUrl = data.publicUrl;
+      }
+
+      const { error: updateError } =
+        await supabase
+          .from("menu_items")
+          .update({ image_url: imageUrl })
+          .eq("id", item.id)
+          .eq("restaurant_id", restaurantId)
+          .select("id")
+          .single();
+
+      if (updateError) throw updateError;
+
+      await loadMenu(restaurantId);
+
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const inputStyle = {
     padding: "12px",
     border: "1px solid #ccc",
@@ -438,7 +517,70 @@ export default function MenuPage() {
                   padding: "15px 0"
                 }}>
                   <strong>{item.name}</strong>
+{item.image_url && (
+  <img
+    src={item.image_url}
+    alt={item.name}
+    loading="lazy"
+    style={{
+      width: "120px",
+      height: "100px",
+      objectFit: "cover",
+      borderRadius: "10px",
+      display: "block",
+      marginTop: "10px"
+    }}
+  />
+)}
 
+<div style={{
+  display: "flex",
+  flexWrap: "wrap",
+  gap: "8px",
+  marginTop: "10px"
+}}>
+  <input
+    type="file"
+    id={`image-${item.id}`}
+    accept="image/png,image/jpeg,image/webp"
+    disabled={busy}
+    style={{ display: "none" }}
+    onChange={e => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (file) changeItemImage(item, file);
+    }}
+  />
+
+  <button
+    type="button"
+    style={buttonStyle}
+    disabled={busy}
+    onClick={() =>
+      document.getElementById(`image-${item.id}`).click()
+    }
+  >
+    {item.image_url
+      ? "Bild ändern"
+      : "Bild hochladen"}
+  </button>
+
+  {item.image_url && (
+    <button
+      type="button"
+      disabled={busy}
+      style={{
+        ...buttonStyle,
+        background: "#dc2626"
+      }}
+      onClick={() =>
+        changeItemImage(item, null, true)
+      }
+    >
+      Bild entfernen
+    </button>
+  )}
+</div>
                   <p>
                     {Number(item.price).toLocaleString("de-DE", {
                       style: "currency",
