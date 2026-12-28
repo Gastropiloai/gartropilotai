@@ -501,6 +501,11 @@ async function removeLogo() {
           <a href="/admin/menu" className="menuButton">
             Speisekarte verwalten
           </a>
+        {restaurantRole === "admin" && (
+  <a href="/admin/settings" className="menuButton">
+    Restaurant-Einstellungen
+  </a>
+)}
           <button className="refreshButton"
             onClick={() => loadOrders(restaurantId)}
             disabled={loading || busy || !restaurantId}>
