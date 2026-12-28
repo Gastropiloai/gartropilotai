@@ -81,23 +81,40 @@ export async function POST(request) {
       return fehler("Restaurant nicht verfügbar.", 404);
     }
 
-    const ids = new Set();
+   const ids = new Set();
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-    for (const item of body.items) {
-      if (
-        !item ||
-        typeof item.id !== "string" ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.id) ||
-        ids.has(item.id.toLowerCase()) ||
-        !Number.isInteger(item.quantity) ||
-        item.quantity < 1 ||
-        item.quantity > 99
-      ) {
-        return fehler("Ungültiges Produkt oder Menge.");
-      }
+for (const item of body.items) {
+  if (
+    !item ||
+    typeof item.id !== "string" ||
+    !uuidPattern.test(item.id) ||
+    !Number.isInteger(item.quantity) ||
+    item.quantity < 1 ||
+    item.quantity > 99
+  ) {
+    return fehler("Ungültiges Produkt oder Menge.");
+  }
 
-      ids.add(item.id.toLowerCase());
-    }
+  const optionIds = item.option_ids === undefined
+    ? []
+    : item.option_ids;
+
+  if (
+    !Array.isArray(optionIds) ||
+    optionIds.length > 100 ||
+    optionIds.some(id =>
+      typeof id !== "string" || !uuidPattern.test(id)
+    ) ||
+    new Set(optionIds.map(id => id.toLowerCase())).size
+      !== optionIds.length
+  ) {
+    return fehler("Ungültige Produktoptionen.");
+  }
+
+  ids.add(item.id.toLowerCase());
+}
 
     const { data: produkte, error: produktError } =
       await supabase
@@ -113,35 +130,113 @@ export async function POST(request) {
       return fehler("Ein Produkt ist nicht verfügbar.", 409);
     }
 
-    const produktMap = new Map(
-      produkte.map(p => [String(p.id).toLowerCase(), p])
-    );
+  const { data: menu, error: menuError } =
+  await supabase.rpc("get_public_menu", {
+    p_slug: slug
+  });
 
-    let warenwert = 0;
-    const items = [];
+if (menuError) throw menuError;
 
-    for (const item of body.items) {
-      const produkt = produktMap.get(item.id.toLowerCase());
+if (
+  !menu?.restaurant ||
+  menu.restaurant.id !== restaurant.id ||
+  !Array.isArray(menu.items)
+) {
+  return fehler("Speisekarte nicht verfügbar.", 409);
+}
 
-      if (!produkt || produkt.price == null) {
-        return fehler("Produkt nicht verfügbar.", 409);
+const produktMap = new Map(
+  menu.items.map(p => [String(p.id).toLowerCase(), p])
+);
+
+let warenwert = 0;
+const items = [];
+
+for (const item of body.items) {
+  const produkt = produktMap.get(item.id.toLowerCase());
+
+  if (!produkt || produkt.price == null) {
+    return fehler("Produkt nicht verfügbar.", 409);
+  }
+
+  const grundpreis = Math.round(Number(produkt.price) * 100);
+
+  if (!Number.isSafeInteger(grundpreis) || grundpreis < 0) {
+    return fehler("Ungültiger Produktpreis.", 503);
+  }
+
+  const selectedIds = new Set(
+    (item.option_ids || []).map(id => id.toLowerCase())
+  );
+
+  const selectedOptions = [];
+  let aufpreis = 0;
+
+  for (const group of produkt.option_groups || []) {
+    let anzahl = 0;
+
+    for (const option of group.options || []) {
+      const optionId = String(option.id).toLowerCase();
+
+      if (!selectedIds.has(optionId)) continue;
+
+      const extra = Math.round(Number(option.extra_price) * 100);
+
+      if (
+        option.extra_price == null ||
+        !Number.isSafeInteger(extra) ||
+        extra < 0
+      ) {
+        return fehler("Ungültiger Optionspreis.", 503);
       }
 
-      const preis = Math.round(Number(produkt.price) * 100);
+      anzahl++;
+      aufpreis += extra;
 
-      if (!Number.isSafeInteger(preis) || preis < 0) {
-        return fehler("Ungültiger Produktpreis.", 503);
-      }
-
-      warenwert += preis * item.quantity;
-
-      items.push({
-        id: produkt.id,
-        name: produkt.name,
-        quantity: item.quantity,
-        price: preis / 100
+      selectedOptions.push({
+        id: option.id,
+        group_name: group.name,
+        name: option.name,
+        extra_price: extra / 100
       });
+
+      selectedIds.delete(optionId);
     }
+
+    if (
+      anzahl < group.min_selections ||
+      anzahl > group.max_selections
+    ) {
+      return fehler(
+        `Ungültige Auswahl: ${group.name}.`
+      );
+    }
+  }
+
+  if (selectedIds.size > 0) {
+    return fehler(
+      "Eine Produktoption ist nicht verfügbar.",
+      409
+    );
+  }
+
+  const preis = grundpreis + aufpreis;
+
+  warenwert += preis * item.quantity;
+
+  if (!Number.isSafeInteger(warenwert)) {
+    return fehler("Ungültiger Bestellwert.");
+  }
+
+  items.push({
+    id: produkt.id,
+    name: produkt.name,
+    quantity: item.quantity,
+    base_price: grundpreis / 100,
+    price: preis / 100,
+    options: selectedOptions
+  });
+}
 
     let liefergebuehr = 0;
     let lieferadresse = null;
