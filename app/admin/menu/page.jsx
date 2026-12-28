@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
+import ProductOptions from "./ProductOptions";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -612,6 +613,11 @@ async function changeItemImage(item, file, remove = false) {
                   </p>
 
                   <p>{item.description}</p>
+                  <ProductOptions
+  supabase={supabase}
+  item={item}
+  disabled={busy}
+/>
                   <p>{item.active ? "Aktiv" : "Inaktiv"}</p>
 
                   <div style={{
