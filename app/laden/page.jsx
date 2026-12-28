@@ -18,6 +18,7 @@ export default function Laden() {
   const [error, setError] = useState("");
 
   const [cart, setCart] = useState({});
+  const [selectedOptions, setSelectedOptions] = useState({});
   const [orderType, setOrderType] = useState("Abholung");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -90,39 +91,89 @@ const address = `${street.trim()} ${houseNumber.trim()}, ${postalCode.trim()} ${
     loadMenu();
   }, []);
 
-  function changeQuantity(id, amount) {
-    if (busy.current) return;
+  function getSelectedIds(item) {
+  return [...(selectedOptions[item.id] || [])].sort();
+}
 
-    setSuccess("");
-    setMessage("");
+function getCartKey(item, optionIds = getSelectedIds(item)) {
+  return [item.id, ...optionIds].join(":");
+}
 
-    setCart(previous => {
-      const next = { ...previous };
-      const quantity = (next[id] || 0) + amount;
+function getSelectedDetails(item, optionIds) {
+  return (item.option_groups || [])
+    .flatMap(group => group.options || [])
+    .filter(option => optionIds.includes(option.id));
+}
 
-      if (quantity <= 0) {
-        delete next[id];
-      } else if (quantity <= 99) {
-        next[id] = quantity;
+function getUnitPriceCents(item, optionIds) {
+  return Math.round(Number(item.price) * 100) +
+    getSelectedDetails(item, optionIds).reduce(
+      (sum, option) =>
+        sum + Math.round(Number(option.extra_price) * 100),
+      0
+    );
+}
+
+function changeQuantity(id, amount, optionIds) {
+  if (busy.current) return;
+
+  const item = items.find(p => p.id === id);
+  if (!item) return;
+
+  const chosen = [...(optionIds || getSelectedIds(item))].sort();
+
+  setSuccess("");
+  setMessage("");
+
+  if (amount > 0) {
+    for (const group of item.option_groups || []) {
+      const count = (group.options || []).filter(
+        option => chosen.includes(option.id)
+      ).length;
+
+      if (
+        count < group.min_selections ||
+        count > group.max_selections
+      ) {
+        setMessage(`Bitte Auswahl prüfen: ${group.name}.`);
+        return;
       }
-
-      return next;
-    });
+    }
   }
 
-  const cartItems = items.filter(
-    item => cart[item.id] > 0
-  );
+  const key = getCartKey(item, chosen);
 
-  const subtotalCents = cartItems.reduce(
-    (sum, item) =>
-      sum +
-      Math.round(Number(item.price) * 100) *
-      cart[item.id],
-    0
-  );
+  setCart(previous => {
+    const next = { ...previous };
+    const quantity = (next[key]?.quantity || 0) + amount;
 
-  const subtotal = subtotalCents / 100;
+    if (quantity <= 0) {
+      delete next[key];
+    } else if (quantity <= 99) {
+      next[key] = {
+        key,
+        id: item.id,
+        name: item.name,
+        quantity,
+        option_ids: chosen,
+        options: getSelectedDetails(item, chosen),
+        unitPriceCents: getUnitPriceCents(item, chosen)
+      };
+    }
+
+    return next;
+  });
+}
+
+const cartItems = Object.values(cart);
+
+const subtotalCents = cartItems.reduce(
+  (sum, item) =>
+    sum + item.unitPriceCents * item.quantity,
+  0
+);
+
+const subtotal = subtotalCents / 100;
 
   const deliveryFee =
     orderType === "Lieferung" &&
@@ -252,10 +303,11 @@ const address = `${street.trim()} ${houseNumber.trim()}, ${postalCode.trim()} ${
               ? Number(table)
               : null,
           notes,
-          items: cartItems.map(item => ({
-            id: item.id,
-            quantity: cart[item.id]
-          })),
+         items: cartItems.map(item => ({
+  id: item.id,
+  quantity: item.quantity,
+  option_ids: item.option_ids
+})),
           total_amount: total
         })
       });
@@ -393,38 +445,109 @@ const address = `${street.trim()} ${houseNumber.trim()}, ${postalCode.trim()} ${
                 </div>
 
                 <div style={{ textAlign: "right" }}>
-                  <strong>{euro(item.price)}</strong>
+                 {(item.option_groups || []).map(group => (
+  <fieldset
+    key={group.id}
+    style={{
+      border: "1px solid #cbd5e1",
+      borderRadius: 8,
+      padding: 10,
+      marginBottom: 10,
+      textAlign: "left"
+    }}
+  >
+    <legend>{group.name}</legend>
 
-                  <div style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                    marginTop: 10
-                  }}>
-                    <button
-                      type="button"
-                      style={buttonStyle}
-                      disabled={disabled || !cart[item.id]}
-                      onClick={() =>
-                        changeQuantity(item.id, -1)
-                      }
-                    >
-                      −
-                    </button>
+    <small>
+      Auswahl: {group.min_selections} bis {group.max_selections}
+    </small>
 
-                    <strong>{cart[item.id] || 0}</strong>
+    {(group.options || []).map(option => {
+      const chosen = getSelectedIds(item);
+      const checked = chosen.includes(option.id);
+      const count = (group.options || []).filter(
+        o => chosen.includes(o.id)
+      ).length;
 
-                    <button
-                      type="button"
-                      style={buttonStyle}
-                      disabled={disabled || cart[item.id] >= 99}
-                      onClick={() =>
-                        changeQuantity(item.id, 1)
-                      }
-                    >
-                      +
-                    </button>
-                  </div>
+      return (
+        <label
+          key={option.id}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "6px 0"
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={checked}
+            disabled={
+              disabled ||
+              (!checked && count >= group.max_selections)
+            }
+            onChange={e => {
+              const isChecked = e.target.checked;
+
+              setSelectedOptions(previous => {
+                const current = previous[item.id] || [];
+
+                return {
+                  ...previous,
+                  [item.id]: isChecked
+                    ? [...new Set([...current, option.id])]
+                    : current.filter(id => id !== option.id)
+                };
+              });
+            }}
+          />
+
+          {option.name}
+
+          {Number(option.extra_price) > 0 && (
+            <span>+ {euro(option.extra_price)}</span>
+          )}
+        </label>
+      );
+    })}
+  </fieldset>
+))}
+
+<strong>
+  {euro(getUnitPriceCents(item, getSelectedIds(item)) / 100)}
+</strong>
+
+<div style={{
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  marginTop: 10
+}}>
+  <button
+    type="button"
+    style={buttonStyle}
+    disabled={disabled || !cart[getCartKey(item)]?.quantity}
+    onClick={() => changeQuantity(item.id, -1)}
+  >
+    −
+  </button>
+
+  <strong>
+    {cart[getCartKey(item)]?.quantity || 0}
+  </strong>
+
+  <button
+    type="button"
+    style={buttonStyle}
+    disabled={
+      disabled ||
+      (cart[getCartKey(item)]?.quantity || 0) >= 99
+    }
+    onClick={() => changeQuantity(item.id, 1)}
+  >
+    +
+  </button>
+</div>
                 </div>
               </div>
             ))}
@@ -446,25 +569,70 @@ const address = `${street.trim()} ${houseNumber.trim()}, ${postalCode.trim()} ${
             <p>Ihr Warenkorb ist leer.</p>
           )}
 
-          {cartItems.map(item => (
-            <div key={item.id} style={{
-              display: "flex",
-              justifyContent: "space-between",
-              padding: "10px 0",
-              borderBottom: "1px solid #cbd5e1"
-            }}>
-              <span>
-                {cart[item.id]} × {item.name}
-              </span>
+         {cartItems.map(item => (
+  <div key={item.key} style={{
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 10,
+    padding: "10px 0",
+    borderBottom: "1px solid #cbd5e1"
+  }}>
+    <div>
+      <strong>
+        {item.quantity} × {item.name}
+      </strong>
 
-              <strong>
-                {euro(
-                  Math.round(Number(item.price) * 100) *
-                  cart[item.id] / 100
-                )}
-              </strong>
-            </div>
-          ))}
+      {item.options.map(option => (
+        <div key={option.id} style={{
+          fontSize: 13,
+          color: "#64748b",
+          marginTop: 4
+        }}>
+          + {option.name}
+          {Number(option.extra_price) > 0 &&
+            ` (${euro(option.extra_price)})`}
+        </div>
+      ))}
+
+      <div style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        marginTop: 8
+      }}>
+        <button
+          type="button"
+          style={buttonStyle}
+          disabled={disabled}
+          onClick={() =>
+            changeQuantity(item.id, -1, item.option_ids)
+          }
+        >
+          −
+        </button>
+
+        <strong>{item.quantity}</strong>
+
+        <button
+          type="button"
+          style={buttonStyle}
+          disabled={disabled || item.quantity >= 99}
+          onClick={() =>
+            changeQuantity(item.id, 1, item.option_ids)
+          }
+        >
+          +
+        </button>
+      </div>
+    </div>
+
+    <strong>
+      {euro(item.unitPriceCents * item.quantity / 100)}
+    </strong>
+  </div>
+))}
 
           {cartItems.length > 0 && (
             <form onSubmit={sendOrder}>
