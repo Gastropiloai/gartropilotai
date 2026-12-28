@@ -546,9 +546,11 @@ async function changeItemImage(item, file, remove = false) {
 
 <div style={{
   display: "flex",
-  flexWrap: "wrap",
-  gap: "8px",
-  marginTop: "10px"
+
+flexWrap: "wrap",
+alignItems: "flex-start",
+gap: "8px",
+marginTop: "10px"
 }}>
   <input
     type="file"
