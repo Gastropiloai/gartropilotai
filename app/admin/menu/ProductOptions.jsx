@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 
 export default function ProductOptions({
   supabase,
@@ -14,7 +14,9 @@ export default function ProductOptions({
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const lock = useRef(false);
-
+useEffect(() => {
+  execute(async () => false);
+}, [item.id, supabase]);
   async function loadOptions() {
     const { data, error } = await supabase
       .from("menu_option_groups")
@@ -358,8 +360,8 @@ export default function ProductOptions({
     <section style={{
       border: "1px solid #cbd5e1",
       borderRadius: 10,
-      padding: 14,
-      margin: "15px 0",
+      padding: 0,
+      margin: "0px 0",
       background: "#f8fafc",
       color: "#172033"
     }}>
@@ -369,7 +371,19 @@ export default function ProductOptions({
           : "Produktoptionen verwalten",
         toggleOpen
       )}
-
+{groups.filter(group => group.active).map(group => (
+  <span
+    key={group.id}
+    style={{
+      color: "#166534",
+      fontWeight: "bold",
+      marginLeft: "10px",
+      fontSize: "14px"
+    }}
+  >
+    ✓ {group.name} – Aktiv
+  </span>
+))}
       {open && (
         <div style={{ marginTop: 15 }}>
           <h3>Produktoptionen – {item.name}</h3>
