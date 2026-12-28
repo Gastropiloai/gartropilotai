@@ -671,9 +671,24 @@ async function removeLogo() {
           <ul>
             {Array.isArray(order.items) &&
               order.items.map((item, index) => (
-                <li key={index}>
-                  {item.quantity} × {item.name}
-                </li>
+               <li key={index}>
+  {item.quantity} × {item.name}
+  {Array.isArray(item.options) &&
+    item.options.map((option, optionIndex) => (
+      <div
+        key={optionIndex}
+        style={{
+          marginLeft: 16,
+          fontSize: 14,
+          color: "#475569"
+        }}
+      >
+        + {option.name}
+        {Number(option.extra_price) > 0 &&
+          ` (${money(option.extra_price)})`}
+      </div>
+    ))}
+</li>
               ))}
           </ul>
 
