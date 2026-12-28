@@ -589,8 +589,13 @@ async function changeItemImage(item, file, remove = false) {
       }
     >
       Bild entfernen
-    </button>
-  )}
+   </button>
+)}
+<ProductOptions
+  supabase={supabase}
+  item={item}
+  disabled={busy}
+/>
 </div>
               {imageErrors[item.id] && (
   <p
@@ -613,11 +618,7 @@ async function changeItemImage(item, file, remove = false) {
                   </p>
 
                   <p>{item.description}</p>
-                  <ProductOptions
-  supabase={supabase}
-  item={item}
-  disabled={busy}
-/>
+
                   <p>{item.active ? "Aktiv" : "Inaktiv"}</p>
 
                   <div style={{
