@@ -544,9 +544,24 @@ export default function KitchenPage() {
                     }}>
                       {Array.isArray(order.items) &&
                         order.items.map((item, index) => (
-                          <li key={index}>
-                            {item.quantity} × {item.name}
-                          </li>
+                         <li key={index} style={{ marginBottom: 12 }}>
+  {item.quantity} × {item.name}
+  {Array.isArray(item.options) &&
+    item.options.map((option, optionIndex) => (
+      <div
+        key={optionIndex}
+        style={{
+          marginLeft: 16,
+          marginTop: 4,
+          fontSize: 20,
+          fontWeight: 600,
+          color: "#b45309"
+        }}
+      >
+        + {option.name}
+      </div>
+    ))}
+</li>
                         ))}
                     </ul>
 
