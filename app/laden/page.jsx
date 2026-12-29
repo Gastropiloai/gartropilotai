@@ -375,9 +375,26 @@ const subtotal = subtotalCents / 100;
         padding: 24,
         borderRadius: 16
       }}>
-        <h1>GastroPilot AI</h1>
-        <h2>{restaurant?.name || "Restaurant"}</h2>
-        <p>Digitale Speisekarte</p>
+       {restaurant?.logo_url && (
+  <img
+    src={restaurant.logo_url}
+    alt={restaurant.name || "Restaurant"}
+    style={{
+      width: 160,
+      maxWidth: "100%",
+      height: 100,
+      objectFit: "contain",
+      background: "white",
+      borderRadius: 12,
+      padding: 8
+    }}
+    onError={e => {
+      e.currentTarget.style.display = "none";
+    }}
+  />
+)}
+<h1>{restaurant?.name || "Restaurant"}</h1>
+<p>Digitale Speisekarte</p>
       </header>
 
       {loading && <p>Speisekarte wird geladen...</p>}
