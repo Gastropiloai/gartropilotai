@@ -345,7 +345,7 @@ const subtotal = subtotalCents / 100;
     borderRadius: 8,
     boxSizing: "border-box",
     fontSize: 16,
-    background: "white",
+ 
     color: "#172033"
   };
 
