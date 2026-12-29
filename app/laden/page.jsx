@@ -13,6 +13,7 @@ export default function Laden() {
   const [slug, setSlug] = useState("");
   const [restaurant, setRestaurant] = useState(null);
   const [categories, setCategories] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState(null);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -422,7 +423,41 @@ const subtotal = subtotalCents / 100;
         <p>Keine aktiven Produkte vorhanden.</p>
       )}
 
-      {!loading && !error && categories.map(category => (
+      {!loading && !error && categories.length > 0 && (
+        <nav aria-label="Speisekategorien" style={{
+          position: "sticky",
+          top: 0,
+          zIndex: 10,
+          display: "flex",
+          gap: 8,
+          overflowX: "auto",
+          background: "#ffffff",
+          padding: "12px 4px",
+          marginTop: 12,
+          borderBottom: "1px solid #cbd5e1"
+        }}>
+          {[{ id: null, name: "Alle" }, ...categories].map(category => (
+            <button
+              key={category.id ?? "all"}
+              type="button"
+              aria-pressed={selectedCategory === category.id}
+              onClick={() => setSelectedCategory(category.id)}
+              style={{
+                ...buttonStyle,
+                flexShrink: 0,
+                whiteSpace: "nowrap",
+                background: selectedCategory === category.id ? "#15803d" : "#475569"
+              }}
+            >
+              {category.name}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {!loading && !error && categories
+        .filter(category => selectedCategory === null || category.id === selectedCategory)
+        .map(category => (
         <section key={category.id}>
           <h2>{category.name}</h2>
 
