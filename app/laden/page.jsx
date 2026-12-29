@@ -404,8 +404,8 @@ const subtotal = subtotalCents / 100;
                 color: "#172033",
                 borderRadius: 12,
                 display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
+               justifyContent: "flex-start",
+              alignItems: "flex-start",
                 flexWrap: "wrap",
                 gap: 12
               }}>
@@ -444,7 +444,11 @@ const subtotal = subtotalCents / 100;
                   )}
                 </div>
 
-                <div style={{ textAlign: "right" }}>
+              <div style={{
+  flex: "1 1 240px",
+  minWidth: 0,
+  textAlign: "right"
+}}>
                  {(item.option_groups || []).map(group => (
   <fieldset
     key={group.id}
@@ -517,12 +521,15 @@ const subtotal = subtotalCents / 100;
   {euro(getUnitPriceCents(item, getSelectedIds(item)) / 100)}
 </strong>
 
+
 <div style={{
   display: "flex",
   alignItems: "center",
+  justifyContent: "flex-end",
   gap: 10,
   marginTop: 10
 }}>
+  
   <button
     type="button"
     style={buttonStyle}
