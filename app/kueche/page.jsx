@@ -30,6 +30,8 @@ export default function KitchenPage() {
   const [actionError, setActionError] = useState("");
   const [connection, setConnection] = useState("Verbindung...");
   const [sound, setSound] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
 
   const audioRef = useRef(null);
   const seenOrders = useRef(null);
@@ -143,6 +145,50 @@ export default function KitchenPage() {
       }
     };
   }, []);
+
+  async function updateStatus(order, next) {
+    if (busyRef.current || !restaurant || error ||
+        order.restaurant_id !== restaurant.id) return;
+    const column = columns.find(c => c.status === order.status);
+    if (!column || column.next !== next) return;
+    busyRef.current = true;
+    setBusy(true);
+    setActionError("");
+    try {
+      const response = await fetch("/api/display/orders", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          order_id: order.id,
+          current_status: order.status,
+          next_status: next
+        })
+      });
+      if (response.status === 401 || response.status === 403) {
+        setOrders([]);
+        setRestaurant(null);
+        window.location.replace("/display-pair");
+        return;
+      }
+      const data = await response.json();
+      if (!response.ok || data.success !== true ||
+          data.order?.id !== order.id || data.order?.status !== next) {
+        throw new Error(data.error || "Status konnte nicht geändert werden.");
+      }
+      setOrders(previous => previous.flatMap(item =>
+        item.id !== order.id || item.status !== order.status ? [item] :
+        next === "Abgeschlossen" ? [] : [{ ...item, status: next }]
+      ));
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      await refreshRef.current?.();
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
 
   async function fullscreen() {
     try {
@@ -371,17 +417,18 @@ export default function KitchenPage() {
                     )}
 
                     <button
-                      disabled
-                      
+
+                      disabled={busy}
+                      onClick={() => updateStatus(order, column.next)}
                       style={{
                         ...buttonStyle,
                         background: column.color,
                         width: "100%",
                         fontSize: 18,
-                        opacity: 0.5
+                        opacity: busy ? 0.5 : 1
                       }}
                     >
-                      {column.button} (noch nicht verfügbar)
+                      {column.button}
                     </button>
 
                   </article>
