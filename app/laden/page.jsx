@@ -384,7 +384,7 @@ const subtotal = subtotalCents / 100;
       maxWidth: "100%",
       height: 100,
       objectFit: "contain",
-      background: "white",
+     
       borderRadius: 12,
       padding: 8
     }}
