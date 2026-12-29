@@ -14,6 +14,80 @@ const nextStatus = {
   Abholbereit: "Abgeschlossen"
 };
 
+function DeviceManagement() {
+  const [devices, setDevices] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [code, setCode] = useState(null);
+
+  async function loadDevices() {
+    const { data, error } = await supabase.rpc("list_admin_display_devices");
+    if (error) throw error;
+    setDevices(data || []);
+  }
+
+  async function run(action, device) {
+    if (busy) return;
+    if (action === "revoke" && !window.confirm("Geräteverbindung wirklich trennen?")) return;
+    setBusy(true);
+    setError("");
+    setCode(null);
+    try {
+      if (action === "pair") {
+        const { data, error } = await supabase.rpc("create_display_pairing_code", { p_device_id: device.id });
+        if (error) throw error;
+        setCode({ value: data, name: device.device_name });
+      } else if (action === "revoke") {
+        const { data, error } = await supabase.rpc("revoke_display_device", { p_device_id: device.id });
+        if (error) throw error;
+        if (data !== true) throw new Error("Verbindung konnte nicht getrennt werden.");
+      }
+      await loadDevices();
+    } catch (err) {
+      setError(err.message || "Aktion fehlgeschlagen.");
+      setDevices([]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    run("refresh");
+  }, []);
+
+  useEffect(() => {
+    if (!code) return;
+    const timer = setTimeout(() => setCode(null), 300000);
+    return () => clearTimeout(timer);
+  }, [code]);
+
+  const button = { background: "#166534", color: "white", border: 0, borderRadius: 8, padding: "10px 14px", margin: "4px 8px 4px 0" };
+  return (
+    <section style={{ border: "1px solid #ddd", borderRadius: 12, padding: 18, marginTop: 20 }}>
+      <h2>Geräteverwaltung</h2>
+      <button style={button} disabled={busy} onClick={() => run("refresh")}>Geräte aktualisieren</button>
+      {error && <p role="alert" style={{ color: "#b91c1c" }}>{error}</p>}
+      {busy && <p>Bitte warten...</p>}
+      {!busy && !error && devices.length === 0 && <p>Keine Geräte vorhanden.</p>}
+      {devices.map(device => (
+        <article key={device.id} style={{ borderTop: "1px solid #ddd", padding: "12px 0" }}>
+          <strong>{device.device_name}</strong>
+          <p>{device.device_type === "kitchen" ? "Küchenmonitor" : device.device_type} – {device.active ? "Aktiviert" : "Nicht gekoppelt"}</p>
+          <p>Zuletzt gesehen: {device.last_seen_at ? new Date(device.last_seen_at).toLocaleString("de-DE") : "–"}</p>
+          {!device.active && <button style={button} disabled={busy} onClick={() => run("pair", device)}>Kopplungscode erstellen</button>}
+          <button style={{ ...button, background: "#b91c1c" }} disabled={busy} onClick={() => run("revoke", device)}>Verbindung / Code widerrufen</button>
+        </article>
+      ))}
+      {code && <div style={{ padding: 12, background: "#f0fdf4", overflowWrap: "anywhere" }}>
+        <p>Kopplungscode für {code.name} (5 Minuten gültig, einmalig verwendbar):</p>
+        <strong style={{ fontSize: 24 }}>{code.value}</strong>
+        <p>Am Bildschirm unter /display-pair eingeben. Nicht weitergeben.</p>
+        <button style={button} onClick={() => setCode(null)}>Code ausblenden</button>
+      </div>}
+    </section>
+  );
+}
+
 export default function AdminPage() {
   const [orders, setOrders] = useState([]);
   const [verified, setVerified] = useState(false);
@@ -622,6 +696,8 @@ async function removeLogo() {
           }
         `}</style>
       </header>
+
+      {restaurantRole === "admin" && <DeviceManagement key={restaurantId} />}
 
       <h2>Bestellverwaltung</h2>
 
