@@ -25,6 +25,9 @@ export default function AdminPage() {
   const [userEmail, setUserEmail] = useState("");
   const [restaurantId, setRestaurantId] = useState(null);
   const [logoUrl, setLogoUrl] = useState("");
+  const [headerColor, setHeaderColor] = useState("#111827");
+const [colorBusy, setColorBusy] = useState(false);
+const [colorMessage, setColorMessage] = useState("");
   const [restaurantRole, setRestaurantRole] = useState("");
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoError, setLogoError] = useState("");
@@ -83,7 +86,7 @@ export default function AdminPage() {
           error: membershipError
         } = await supabase
           .from("restaurant_users")
-          .select("restaurant_id, role, restaurants(name, logo_url)")
+          .select("restaurant_id, role, restaurants(name, logo_url, header_color))")
           .eq("user_id", data.user.id)
           .maybeSingle();
 
@@ -102,6 +105,7 @@ export default function AdminPage() {
           membership.restaurants?.name || "Restaurant"
         );
 setLogoUrl(membership.restaurants?.logo_url || "");
+        setHeaderColor(membership.restaurants?.header_color || "#111827");
 setRestaurantRole(membership.role || "");
         setVerified(true);
 
@@ -286,7 +290,32 @@ useEffect(() => {
       setBusy(false);
     }
   }
-async function uploadLogo(event) {
+async function saveHeaderColor() {
+    if (!verified || !restaurantId ||
+        restaurantRole !== "admin" || colorBusy) return;
+
+    setColorBusy(true);
+    setColorMessage("");
+
+    try {
+        const { error } = await supabase.rpc(
+            "set_restaurant_header_color",
+            {
+                p_restaurant_id: String(restaurantId),
+                p_header_color: headerColor
+            }
+        );
+
+        if (error) throw error;
+
+        setColorMessage("Farbe erfolgreich gespeichert.");
+    } catch (err) {
+        setColorMessage("Fehler: " + err.message);
+    } finally {
+        setColorBusy(false);
+    }
+}
+  async function uploadLogo(event) {
   const file = event.target.files?.[0];
   event.target.value = "";
 
@@ -490,6 +519,47 @@ async function removeLogo() {
       </p>
     )}
   </div>
+)}
+          {restaurantRole === "admin" && (
+    <div style={{ marginTop: 15 }}>
+        <label>
+            Hintergrundfarbe
+            <input
+                type="color"
+                value={headerColor}
+                disabled={colorBusy}
+                onChange={e => {
+                    setHeaderColor(e.target.value);
+                    setColorMessage("");
+                }}
+                style={{
+                    marginLeft: 10,
+                    cursor: "pointer"
+                }}
+            />
+        </label>
+
+        <button
+            type="button"
+            onClick={saveHeaderColor}
+            disabled={colorBusy}
+            style={{
+                background: "#166534",
+                color: "white",
+                border: "none",
+                borderRadius: 6,
+                padding: "8px 12px",
+                marginLeft: 8,
+                cursor: "pointer"
+            }}
+        >
+            {colorBusy ? "Bitte warten..." : "Farbe speichern"}
+        </button>
+
+        {colorMessage && (
+            <p role="status">{colorMessage}</p>
+        )}
+    </div>
 )}
           <p>Angemeldet als: {userEmail}</p>
         </div>
