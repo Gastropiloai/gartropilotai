@@ -369,12 +369,27 @@ const subtotal = subtotalCents / 100;
       fontFamily: "Arial, sans-serif"
     }}>
 
-      <header style={{
-        background: "#111827",
-        color: "white",
-        padding: 24,
-        borderRadius: 16
-      }}>
+     <header style={{
+    background: restaurant?.header_color || "#111827",
+    color: (() => {
+        const hex = restaurant?.header_color || "#111827";
+        const rgb = [1, 3, 5].map(i => {
+            const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+            return v <= 0.04045
+                ? v / 12.92
+                : Math.pow((v + 0.055) / 1.055, 2.4);
+        });
+        const luminance =
+            0.2126 * rgb[0] +
+            0.7152 * rgb[1] +
+            0.0722 * rgb[2];
+
+        return luminance > 0.179 ? "#000000" : "#ffffff";
+    })(),
+    padding: 24,
+    borderRadius: 16,
+    textAlign: "center"
+}}>
        {restaurant?.logo_url && (
   <img
     src={restaurant.logo_url}
