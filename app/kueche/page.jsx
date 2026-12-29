@@ -1,13 +1,6 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { createClient } from "@supabase/supabase-js";
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-);
-
 const columns = [
   {
     status: "Neu",
@@ -36,14 +29,11 @@ export default function KitchenPage() {
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [connection, setConnection] = useState("Verbindung...");
-  const [busy, setBusy] = useState(false);
   const [sound, setSound] = useState(false);
 
   const audioRef = useRef(null);
   const seenOrders = useRef(null);
   const refreshRef = useRef(null);
-  const busyRef = useRef(false);
-  const authorizedRef = useRef(false);
 
   function playSound() {
     const audio = audioRef.current;
@@ -92,249 +82,67 @@ export default function KitchenPage() {
 
   useEffect(() => {
     let active = true;
-    let userId = null;
+    let running = false;
+    const controller = new AbortController();
 
-    async function initialize() {
+    async function refreshOrders() {
+      if (!active || running) return;
+      running = true;
       try {
-        const { data, error } =
-          await supabase.auth.getUser();
-
+        const response = await fetch("/api/display/orders", {
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: controller.signal
+        });
         if (!active) return;
-
-        if (error || !data?.user) {
-          window.location.replace("/login");
+        if (response.status === 401 || response.status === 403) {
+          setOrders([]);
+          setRestaurant(null);
+          window.location.replace("/display-pair");
           return;
         }
-
-        userId = data.user.id;
-
-        const {
-          data: membership,
-          error: membershipError
-        } = await supabase
-          .from("restaurant_users")
-          .select("restaurant_id, restaurants(name)")
-          .eq("user_id", userId)
-          .maybeSingle();
-
+        const data = await response.json();
         if (!active) return;
-        if (membershipError) throw membershipError;
-
-        if (!membership?.restaurant_id) {
-          throw new Error("Kein Restaurant zugeordnet.");
+        if (!response.ok) throw new Error(data.error || "Serverfehler.");
+        if (!data.restaurant || !Array.isArray(data.orders)) {
+          throw new Error("Ungültige Serverantwort.");
         }
-
-        authorizedRef.current = true;
-
-        setRestaurant({
-          id: membership.restaurant_id,
-          name: membership.restaurants?.name || "Restaurant"
-        });
-
+        const rows = data.orders;
+        if (seenOrders.current && rows.some(order =>
+          order.status === "Neu" && !seenOrders.current.has(order.id)
+        )) playSound();
+        seenOrders.current = new Set(rows.map(order => order.id));
+        setRestaurant(data.restaurant);
+        setOrders(rows);
+        setConnection("Automatische Aktualisierung");
+        setError("");
       } catch (err) {
         if (active) {
+          setOrders([]);
+          setRestaurant(null);
+          setConnection("Verbindung unterbrochen");
           setError(err.message);
-          setLoading(false);
         }
+      } finally {
+        running = false;
+        if (active) setLoading(false);
       }
     }
 
-    const {
-      data: { subscription }
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      if (
-        event === "SIGNED_OUT" ||
-        (userId && session?.user?.id !== userId)
-      ) {
-        active = false;
-        authorizedRef.current = false;
-        setOrders([]);
-        setRestaurant(null);
-        window.location.replace("/login");
-      }
-    });
-
-    initialize();
-
+    refreshRef.current = refreshOrders;
+    refreshOrders();
+    const timer = setInterval(refreshOrders, 5000);
     return () => {
       active = false;
-      authorizedRef.current = false;
-      subscription.unsubscribe();
-
+      controller.abort();
+      clearInterval(timer);
+      refreshRef.current = null;
       if (audioRef.current) {
         audioRef.current.close().catch(() => {});
         audioRef.current = null;
       }
     };
   }, []);
-
-  useEffect(() => {
-    if (!restaurant?.id) return;
-
-    let active = true;
-    let running = false;
-    let pending = false;
-
-    const restaurantId = restaurant.id;
-
-    seenOrders.current = null;
-
-    async function refreshOrders() {
-      if (!active || !authorizedRef.current) return;
-
-      if (running) {
-        pending = true;
-        return;
-      }
-
-      running = true;
-
-      try {
-        const { data, error } = await supabase
-          .from("orders")
-          .select(
-            "id, restaurant_id, created_at, items, status, order_type, table_number, notes"
-          )
-          .eq("restaurant_id", restaurantId)
-          .is("archived_at", null)
-          .in("status", [
-            "Neu",
-            "In Zubereitung",
-            "Abholbereit"
-          ])
-          .order("created_at", { ascending: true });
-
-        if (!active || !authorizedRef.current) return;
-        if (error) throw error;
-
-        const rows = data || [];
-
-        if (seenOrders.current === null) {
-          seenOrders.current = new Set(
-            rows.map(order => order.id)
-          );
-        } else {
-          const newOrder = rows.some(
-            order =>
-              order.status === "Neu" &&
-              !seenOrders.current.has(order.id)
-          );
-
-          rows.forEach(order => {
-            seenOrders.current.add(order.id);
-          });
-
-          if (newOrder) playSound();
-        }
-
-        setOrders(rows);
-        setError("");
-
-      } catch (err) {
-        if (active) {
-          setOrders([]);
-          setError(err.message);
-        }
-      } finally {
-        running = false;
-
-        if (active) {
-          setLoading(false);
-
-          if (pending) {
-            pending = false;
-            refreshOrders();
-          }
-        }
-      }
-    }
-
-    refreshRef.current = refreshOrders;
-
-    const channel = supabase
-      .channel(`kitchen-${restaurantId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "orders",
-          filter: `restaurant_id=eq.${restaurantId}`
-        },
-        refreshOrders
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "orders",
-          filter: `restaurant_id=eq.${restaurantId}`
-        },
-        refreshOrders
-      )
-      .subscribe(status => {
-        if (!active) return;
-
-        if (status === "SUBSCRIBED") {
-          setConnection("Live verbunden");
-          refreshOrders();
-        } else {
-          setConnection("Automatische Aktualisierung");
-        }
-      });
-
-    refreshOrders();
-
-    const timer = setInterval(refreshOrders, 5000);
-
-    return () => {
-      active = false;
-      clearInterval(timer);
-      refreshRef.current = null;
-      supabase.removeChannel(channel);
-    };
-  }, [restaurant]);
-
-  async function updateStatus(order, next) {
-    if (
-      !authorizedRef.current ||
-      !restaurant?.id ||
-      busyRef.current ||
-      order.restaurant_id !== restaurant.id
-    ) return;
-
-    const column = columns.find(
-      item => item.status === order.status
-    );
-
-    if (!column || column.next !== next) return;
-
-    busyRef.current = true;
-    setBusy(true);
-    setActionError("");
-
-    try {
-      const { error } = await supabase
-        .from("orders")
-        .update({ status: next })
-        .eq("id", order.id)
-        .eq("restaurant_id", restaurant.id)
-        .eq("status", order.status)
-        .is("archived_at", null)
-        .select("id, status")
-        .single();
-
-      if (error) throw error;
-
-    } catch (err) {
-      setActionError(err.message);
-    } finally {
-      await refreshRef.current?.();
-      busyRef.current = false;
-      setBusy(false);
-    }
-  }
 
   async function fullscreen() {
     try {
@@ -345,18 +153,6 @@ export default function KitchenPage() {
       }
     } catch {
       setActionError("Vollbild wird nicht unterstützt.");
-    }
-  }
-
-  async function logout() {
-    const { error } = await supabase.auth.signOut();
-
-    if (error) {
-      setActionError(error.message);
-    } else {
-      authorizedRef.current = false;
-      setOrders([]);
-      window.location.replace("/login");
     }
   }
 
@@ -439,12 +235,7 @@ export default function KitchenPage() {
               Aktualisieren
             </button>
 
-            <button
-              style={buttonStyle}
-              onClick={logout}
-            >
-              Abmelden
-            </button>
+
 
           </div>
         )}
@@ -465,8 +256,8 @@ export default function KitchenPage() {
       )}
 
       {!restaurant && !loading && (
-        <a href="/login" style={{ color: "#ffffff" }}>
-          Zur Anmeldung
+        <a href="/display-pair" style={{ color: "#ffffff" }}>
+          Zur Gerätekopplung
         </a>
       )}
 
@@ -580,19 +371,17 @@ export default function KitchenPage() {
                     )}
 
                     <button
-                      disabled={busy}
-                      onClick={() =>
-                        updateStatus(order, column.next)
-                      }
+                      disabled
+                      
                       style={{
                         ...buttonStyle,
                         background: column.color,
                         width: "100%",
                         fontSize: 18,
-                        opacity: busy ? 0.5 : 1
+                        opacity: 0.5
                       }}
                     >
-                      {column.button}
+                      {column.button} (noch nicht verfügbar)
                     </button>
 
                   </article>
