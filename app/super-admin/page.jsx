@@ -643,10 +643,11 @@ if (restaurantResponse.ok && restaurantResult.success === true) {
 
       <div style={{
         display: "grid",
-        gridTemplateColumns:
-          "repeat(auto-fit, minmax(220px, 1fr))",
-        gap: "20px",
-        marginTop: "25px"
+alignItems: "start",
+gridTemplateColumns:
+  "repeat(auto-fit, minmax(220px, 1fr))",
+gap: "20px",
+marginTop: "25px"
       }}>
         {[
           "Restaurants verwalten",
@@ -880,77 +881,7 @@ if (restaurantResponse.ok && restaurantResult.success === true) {
       Lizenzen anzeigen
     </button>
 
-    {showLicenses && (
-      <div style={{ marginTop: "15px" }}>
-        <select
-          value={licenseRestaurantId}
-          disabled={restaurantLoading || licensesLoading || !!restaurantError}
-          onChange={(e) => loadLicenses(e.target.value)}
-          style={{
-            width: "100%",
-            padding: "10px",
-            borderRadius: "8px"
-          }}
-        >
-          <option value="">Restaurant auswählen</option>
-
-          {restaurants.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-            </option>
-          ))}
-        </select>
-
-        {restaurantLoading && <p>Restaurants werden geladen...</p>}
-        {restaurantError && <p role="alert">{restaurantError}</p>}
-        {licensesLoading && <p>Lizenzen werden geladen...</p>}
-
-        {licensesError && (
-          <p role="alert" style={{ color: "#dc2626" }}>
-            {licensesError}
-          </p>
-        )}
-
-        {licenses.map((license) => (
-          <div
-            key={license.module_key}
-            style={{
-              background: "#f1f5f9",
-              padding: "15px",
-              borderRadius: "10px",
-              marginTop: "12px"
-            }}
-          >
-            <h4>
-              {license.module_key === "kitchen"
-                ? "Küchenmonitor"
-                : license.module_key === "pickup"
-                ? "Abholmonitor"
-                : license.module_key}
-            </h4>
-
-            <p>
-              Status:{" "}
-              <strong style={{
-                color: license.enabled
-                  ? "#15803d"
-                  : "#dc2626"
-              }}>
-                {!license.configured
-                  ? "Nicht konfiguriert"
-                  : license.enabled
-                  ? "Aktiv"
-                  : "Inaktiv"}
-              </strong>
-            </p>
-
-            <p>Bildschirm-Limit: {license.screen_limit}</p>
-            <p>Verwendet: {license.used_screens}</p>
-            <p>Verbleibend: {license.remaining_screens}</p>
-          </div>
-        ))}
-      </div>
-    )}
+   
   </>
 ) :
    item === "Statistiken" ? (
@@ -1031,8 +962,91 @@ if (restaurantResponse.ok && restaurantResult.success === true) {
           </section>
         ))}
       </div>
+ {showLicenses && (
+     <div style={{
+  background: "white",
+  padding: "25px",
+  borderRadius: "14px",
+  marginTop: "25px",
+  boxShadow: "0 4px 12px #00000010"
+}}>
+  <h2>Lizenzen & Module</h2>
+        <select
+          value={licenseRestaurantId}
+          disabled={restaurantLoading || licensesLoading || !!restaurantError}
+          onChange={(e) => loadLicenses(e.target.value)}
+          style={{
+            width: "100%",
+            padding: "10px",
+            borderRadius: "8px"
+          }}
+        >
+          <option value="">Restaurant auswählen</option>
 
-      {showRestaurants && (
+          {restaurants.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+
+        {restaurantLoading && <p>Restaurants werden geladen...</p>}
+        {restaurantError && <p role="alert">{restaurantError}</p>}
+        {licensesLoading && <p>Lizenzen werden geladen...</p>}
+
+        {licensesError && (
+          <p role="alert" style={{ color: "#dc2626" }}>
+            {licensesError}
+          </p>
+        )}
+<div style={{
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
+  gap: "20px",
+  marginTop: "20px"
+}}>
+        {licenses.map((license) => (
+          <div
+            key={license.module_key}
+            style={{
+              background: "#f1f5f9",
+              padding: "15px",
+              borderRadius: "10px",
+              marginTop: "12px"
+            }}
+          >
+            <h4>
+              {license.module_key === "kitchen"
+                ? "Küchenmonitor"
+                : license.module_key === "pickup"
+                ? "Abholmonitor"
+                : license.module_key}
+            </h4>
+
+            <p>
+              Status:{" "}
+              <strong style={{
+                color: license.enabled
+                  ? "#15803d"
+                  : "#dc2626"
+              }}>
+                {!license.configured
+                  ? "Nicht konfiguriert"
+                  : license.enabled
+                  ? "Aktiv"
+                  : "Inaktiv"}
+              </strong>
+            </p>
+
+            <p>Bildschirm-Limit: {license.screen_limit}</p>
+            <p>Verwendet: {license.used_screens}</p>
+            <p>Verbleibend: {license.remaining_screens}</p>
+             </div>
+  ))}
+  </div>
+</div>
+)}
+{showRestaurants && (
         <section style={{
           background: "white",
           padding: "25px",
