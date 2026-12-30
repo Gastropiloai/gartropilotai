@@ -1,17 +1,86 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+async function getDisplayTarget() {
+  const response = await fetch("/api/display/session", {
+    method: "GET",
+    credentials: "same-origin",
+    cache: "no-store"
+  });
+
+  if (response.status === 401) {
+    return null;
+  }
+
+  const data = await response.json();
+
+  if (!response.ok || data.success !== true) {
+    throw new Error(
+      data.error || "Geräteprüfung fehlgeschlagen."
+    );
+  }
+
+  if (data.device_type === "kitchen") {
+    return "/kueche";
+  }
+
+  if (data.device_type === "pickup") {
+    return "/abholmonitor";
+  }
+
+  throw new Error("Unbekannter Gerätetyp.");
+}
 
 export default function DisplayPairPage() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+  const [checking, setChecking] = useState(true);
+  const [needsPairing, setNeedsPairing] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function checkSession() {
+      try {
+        const target = await getDisplayTarget();
+
+        if (cancelled) return;
+
+        if (target) {
+          setSuccess(true);
+          window.location.replace(target);
+          return;
+        }
+
+        setNeedsPairing(true);
+
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message);
+        }
+      } finally {
+        if (!cancelled) {
+          setChecking(false);
+        }
+      }
+    }
+
+    checkSession();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function connect(event) {
     event.preventDefault();
 
-    if (busy || success) return;
+    if (busy || success || checking || !needsPairing) {
+      return;
+    }
 
     const value = code.trim().toUpperCase();
 
@@ -42,7 +111,18 @@ export default function DisplayPairPage() {
       }
 
       setSuccess(true);
+      setNeedsPairing(false);
       setCode("");
+
+      const target = await getDisplayTarget();
+
+      if (!target) {
+        throw new Error(
+          "Gerätesitzung konnte nicht bestätigt werden."
+        );
+      }
+
+      window.location.replace(target);
 
     } catch (err) {
       setError(err.message);
@@ -74,7 +154,13 @@ export default function DisplayPairPage() {
         <h1>GastroPilot AI</h1>
         <h2>Gerät verbinden</h2>
 
-        {!success && (
+        {checking && (
+          <p role="status">
+            Gerätesitzung wird geprüft...
+          </p>
+        )}
+
+        {!checking && !success && needsPairing && (
           <form onSubmit={connect}>
             <p>
               Bitte geben Sie den Kopplungscode ein.
@@ -122,24 +208,39 @@ export default function DisplayPairPage() {
           </form>
         )}
 
-        {error && (
-          <p role="alert" style={{ color: "#fca5a5" }}>
-            {error}
-          </p>
-        )}
-
-        {success && (
-          <div>
+        {success && !error && (
+          <div role="status">
             <h3 style={{ color: "#4ade80" }}>
               Gerät erfolgreich verbunden!
             </h3>
+            <p>Bildschirm wird geöffnet...</p>
+          </div>
+        )}
 
-            <a
-              href="/api/display/orders"
-              style={{ color: "#93c5fd" }}
-            >
-              Bestellverbindung testen
-            </a>
+        {error && (
+          <div>
+            <p role="alert" style={{ color: "#fca5a5" }}>
+              {error}
+            </p>
+
+            {!needsPairing && (
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                style={{
+                  width: "100%",
+                  padding: 16,
+                  background: "#2563eb",
+                  color: "#ffffff",
+                  border: 0,
+                  borderRadius: 8,
+                  fontSize: 18,
+                  cursor: "pointer"
+                }}
+              >
+                Erneut prüfen
+              </button>
+            )}
           </div>
         )}
       </section>
