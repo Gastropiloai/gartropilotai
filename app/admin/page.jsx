@@ -89,6 +89,18 @@ function DeviceManagement() {
 }
 
 export default function AdminPage() {
+  const [activeSection, setActiveSection] = useState("overview");
+  const menuItems = [
+  { id: "overview", label: "Übersicht" },
+  { id: "orders", label: "Bestellungen" },
+  { id: "menu", label: "Speisekarte" },
+  { id: "analytics", label: "Auswertungen" },
+  { id: "devices", label: "Geräteverwaltung" },
+  { id: "settings", label: "Einstellungen" },
+  { id: "users", label: "Benutzer & Rollen" },
+  { id: "profile", label: "Restaurant-Profil" },
+  { id: "support", label: "Hilfe & Support" }
+];
   const [orders, setOrders] = useState([]);
   const [verified, setVerified] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -515,30 +527,115 @@ async function removeLogo() {
   }
 
   return (
-    <main style={{
-      padding: 24,
-      fontFamily: "Arial, sans-serif",
-      maxWidth: 900,
-      margin: "auto"
-    }}>
+  <main style={{
+  marginLeft: 260,
+  padding: 24,
+  minHeight: "100vh",
+  background: "#f4f6f8",
+  color: "#172033",
+  fontFamily: "Arial, sans-serif",
+  boxSizing: "border-box"
+}}>
+<aside
+  style={{
+    position: "fixed",
+    top: 0,
+    left: 0,
+    bottom: 0,
+    width: 260,
+    background: "#111827",
+    color: "#ffffff",
+    padding: "24px 12px",
+    boxSizing: "border-box",
+    overflowY: "auto",
+    zIndex: 100
+  }}
+>
+  <div style={{ padding: "0 12px 28px" }}>
+    <h2 style={{ margin: 0, fontSize: 25 }}>
+      GastroPilot{" "}
+      <span style={{ color: "#22c55e" }}>AI</span>
+    </h2>
 
+    <p style={{ fontSize: 11, color: "#cbd5e1" }}>
+      Bestell-, Küchen- & Managementsystem
+    </p>
+  </div>
+
+  <nav>
+    {menuItems
+      .filter(item =>
+        restaurantRole === "admin" ||
+        !["devices", "settings", "users", "profile"].includes(item.id)
+      )
+      .map(item => (
+        <button
+          key={item.id}
+          type="button"
+          onClick={() => setActiveSection(item.id)}
+          style={{
+            display: "block",
+            width: "100%",
+            padding: "15px 14px",
+            marginBottom: 6,
+            border: "none",
+            borderRadius: 8,
+            textAlign: "left",
+            fontSize: 16,
+            fontWeight: 500,
+            cursor: "pointer",
+            color: "#ffffff",
+            background:
+              activeSection === item.id
+                ? "#15803d"
+                : "transparent"
+          }}
+        >
+          {item.label}
+        </button>
+      ))}
+  </nav>
+</aside>
       <header className="adminHeader">
         <div className="restaurantInfo">
-          <h1>GastroPilot AI</h1>
-          <h2>Restaurant: {restaurantName}</h2>
-          {logoUrl && (
-  <img
-    src={logoUrl}
-    alt={`${restaurantName} Logo`}
-    style={{
-      width: 150,
-      height: 100,
-      objectFit: "contain",
-      marginTop: 12,
-      marginBottom: 10
-    }}
-  />
-)}
+        <div style={{
+  display: "flex",
+  alignItems: "center",
+  gap: 14
+}}>
+  {logoUrl && (
+    <img
+      src={logoUrl}
+      alt={`${restaurantName} Logo`}
+      style={{
+        width: 58,
+        height: 58,
+        objectFit: "contain",
+        borderRadius: "50%"
+      }}
+    />
+  )}
+
+  <div>
+    <h2 style={{
+      margin: 0,
+      fontSize: 26,
+      fontWeight: 700
+    }}>
+      {restaurantName}
+    </h2>
+
+    <p style={{
+      margin: "4px 0 0",
+      fontSize: 14,
+      color: "#64748b"
+    }}>
+      {restaurantRole === "admin"
+        ? "Restaurant Admin"
+        : "Restaurant Mitarbeiter"}
+    </p>
+  </div>
+</div>
 
 {restaurantRole === "admin" && (
   <div style={{ marginTop: 10 }}>
@@ -665,13 +762,17 @@ async function removeLogo() {
         </div>
         <style jsx>{`
           .adminHeader {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-            align-items: center;
-            gap: 20px;
-            padding: 20px 0;
-            border-bottom: 1px solid #ddd;
-          }
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  padding: 16px 24px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  margin-bottom: 24px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
           .restaurantInfo { min-width: 0; overflow-wrap: anywhere; }
           .restaurantInfo h1 { font-size: 28px; margin: 0 0 10px; }
           .restaurantInfo h2 { font-size: 20px; margin: 0; }
@@ -696,10 +797,82 @@ async function removeLogo() {
           }
         `}</style>
       </header>
+{activeSection === "overview" && (
+  <section>
+    <h1 style={{ fontSize: 28, marginBottom: 8 }}>
+      Übersicht
+    </h1>
 
-      {restaurantRole === "admin" && <DeviceManagement key={restaurantId} />}
+    <p style={{ color: "#64748b" }}>
+      Willkommen, {restaurantName}!
+    </p>
 
-      <h2>Bestellverwaltung</h2>
+    {error ? (
+      <p role="alert">Fehler: {error}</p>
+    ) : loading ? (
+      <p>Bestellungen werden geladen...</p>
+    ) : (
+      <div style={{
+        display: "grid",
+        gridTemplateColumns:
+          "repeat(auto-fit, minmax(180px, 1fr))",
+        gap: 20,
+        marginTop: 24
+      }}>
+        {[
+          {
+            label: "Neue Bestellungen",
+            value: orders.filter(o =>
+              o.status === "Neu").length,
+            color: "#2563eb"
+          },
+          {
+            label: "In Zubereitung",
+            value: orders.filter(o =>
+              o.status === "In Zubereitung").length,
+            color: "#d97706"
+          },
+          {
+            label: "Abholbereit",
+            value: orders.filter(o =>
+              o.status === "Abholbereit").length,
+            color: "#16a34a"
+          },
+          {
+            label: "Abgeschlossen",
+            value: orders.filter(o =>
+              o.status === "Abgeschlossen").length,
+            color: "#64748b"
+          }
+        ].map(card => (
+          <div key={card.label} style={{
+            background: "#ffffff",
+            padding: 24,
+            borderRadius: 12,
+            border: "1px solid #e2e8f0",
+            boxShadow: "0 2px 6px rgba(0,0,0,0.04)"
+          }}>
+            <p style={{ color: "#64748b" }}>
+              {card.label}
+            </p>
+            <strong style={{
+              fontSize: 36,
+              color: card.color
+            }}>
+              {card.value}
+            </strong>
+          </div>
+        ))}
+      </div>
+    )}
+  </section>
+)}
+     {activeSection === "devices" && restaurantRole === "admin" && (
+  <DeviceManagement key={restaurantId} />
+)}
+    {activeSection === "orders" && (
+  <>
+    <h2>Bestellverwaltung</h2>
 
       <div style={{
         marginTop: 20,
@@ -875,7 +1048,8 @@ async function removeLogo() {
 
         </section>
       ))}
-
+  </>
+)}
     </main>
   );
 }
