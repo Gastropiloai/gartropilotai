@@ -14,6 +14,23 @@ const nextStatus = {
   Abholbereit: "Abgeschlossen"
 };
 
+function GPIcon({name}) {
+ const paths = {
+ overview:"M3 10l9-7 9 7v11h-6v-7H9v7H3z",
+ orders:"M2 3h3l3 13h11l3-10H6 M9 21h.01 M19 21h.01",
+ menu:"M3 4h6l3 3 3-3h6v16h-6l-3 2-3-2H3z M12 7v15",
+ analytics:"M4 20V12 M10 20V8 M16 20V4 M22 20H2",
+ devices:"M2 4h20v14H2z M12 18v4 M7 22h10",
+ settings:"M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2 M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10",
+ users:"M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M4 22v-3a8 8 0 0 1 16 0v3",
+ profile:"M3 9h18v12H3z M2 9l3-6h14l3 6 M9 21v-7h6v7",
+ support:"M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M9 8a3 3 0 1 1 4 3c-1 1-1 2-1 3 M12 18h.01",
+ bell:"M4 18h16l-2-4V9a6 6 0 0 0-12 0v5z M10 21h4",
+ chef:"M6 14a5 5 0 1 1 3-9 5 5 0 0 1 9 1 5 5 0 0 1 0 9v6H6z M6 17h12"
+ };
+ return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name] || paths.support}/></svg>;
+}
+
 function DeviceManagement() {
   const [devices, setDevices] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -63,27 +80,20 @@ function DeviceManagement() {
 
   const button = { background: "#166534", color: "white", border: 0, borderRadius: 8, padding: "10px 14px", margin: "4px 8px 4px 0" };
   return (
-    <section style={{ border: "1px solid #ddd", borderRadius: 12, padding: 18, marginTop: 20 }}>
-      <h2>Geräteverwaltung</h2>
-      <button style={button} disabled={busy} onClick={() => run("refresh")}>Geräte aktualisieren</button>
-      {error && <p role="alert" style={{ color: "#b91c1c" }}>{error}</p>}
+    <section>
+      <div className="gp-title"><div><h1>Geräteverwaltung</h1><p>Verwalten Sie Ihre TV- und Monitor-Geräte und erstellen Sie Kopplungscodes.</p></div><button onClick={() => run("refresh")} disabled={busy}>Geräte aktualisieren</button></div>
+      <div className="gp-grid">
+        <div className="gp-card"><h3>Ihre Bildschirm-Lizenz</h3><strong className="gp-number">{busy || error ? "–" : devices.filter(d => d.active).length}</strong> aktivierte Geräte<p>Lizenzlimit noch nicht angebunden</p></div>
+        <div className="gp-card"><h3>Registrierte Bildschirm-Typen</h3><p>Küchenbildschirm: {busy || error ? "–" : devices.filter(d => d.device_type === "kitchen").length}</p><p>Weitere Bildschirm-Typen: {busy || error ? "–" : devices.filter(d => d.device_type !== "kitchen").length}</p></div>
+      </div>
+      <div className="gp-card gp-table"><h3>Ihre Geräte ({busy || error ? "–" : devices.length})</h3>
+      {error && <p role="alert" style={{color:"#b91c1c"}}>{error}</p>}
       {busy && <p>Bitte warten...</p>}
-      {!busy && !error && devices.length === 0 && <p>Keine Geräte vorhanden.</p>}
-      {devices.map(device => (
-        <article key={device.id} style={{ borderTop: "1px solid #ddd", padding: "12px 0" }}>
-          <strong>{device.device_name}</strong>
-          <p>{device.device_type === "kitchen" ? "Küchenmonitor" : device.device_type} – {device.active ? "Aktiviert" : "Nicht gekoppelt"}</p>
-          <p>Zuletzt gesehen: {device.last_seen_at ? new Date(device.last_seen_at).toLocaleString("de-DE") : "–"}</p>
-          {!device.active && <button style={button} disabled={busy} onClick={() => run("pair", device)}>Kopplungscode erstellen</button>}
-          <button style={{ ...button, background: "#b91c1c" }} disabled={busy} onClick={() => run("revoke", device)}>Verbindung / Code widerrufen</button>
-        </article>
-      ))}
-      {code && <div style={{ padding: 12, background: "#f0fdf4", overflowWrap: "anywhere" }}>
-        <p>Kopplungscode für {code.name} (5 Minuten gültig, einmalig verwendbar):</p>
-        <strong style={{ fontSize: 24 }}>{code.value}</strong>
-        <p>Am Bildschirm unter /display-pair eingeben. Nicht weitergeben.</p>
-        <button style={button} onClick={() => setCode(null)}>Code ausblenden</button>
-      </div>}
+      {!busy && !error && !devices.length && <p>Keine Geräte vorhanden.</p>}
+      <table><thead><tr><th>Gerätename</th><th>Typ</th><th>Status</th><th>Letzte Aktivität</th><th>Aktionen</th></tr></thead><tbody>
+      {devices.map(device => <tr key={device.id}><td><GPIcon name="devices"/> <strong>{device.device_name}</strong></td><td>{device.device_type === "kitchen" ? "Küchenbildschirm" : device.device_type}</td><td><span className={device.active ? "gp-green" : ""}>{device.active ? "Aktiviert" : "Nicht gekoppelt"}</span></td><td>{device.last_seen_at ? new Date(device.last_seen_at).toLocaleString("de-DE") : "–"}</td><td><div className="gp-actions">{!device.active && <button disabled={busy} onClick={() => run("pair",device)}>Kopplungscode erstellen</button>}<button className="gp-danger" disabled={busy} onClick={() => run("revoke",device)}>Zugriff entziehen</button></div></td></tr>)}
+      </tbody></table></div>
+      {code && <div className="gp-overlay"><div className="gp-dialog" role="dialog" aria-modal="true" aria-label="Kopplungscode"><h2>Kopplungscode erstellen</h2><p>Für {code.name}: auf dem Bildschirm unter /display-pair eingeben. Nicht weitergeben.</p><strong className="gp-code">{code.value}</strong><p>5 Minuten gültig · Einmalig verwendbar</p><button onClick={() => setCode(null)}>Schließen</button></div></div>}
     </section>
   );
 }
@@ -527,276 +537,20 @@ async function removeLogo() {
   }
 
   return (
-  <main style={{
-  marginLeft: 260,
-  padding: 24,
-  minHeight: "100vh",
-  background: "#f4f6f8",
-  color: "#172033",
-  fontFamily: "Arial, sans-serif",
-  boxSizing: "border-box"
-}}>
-<aside
-  style={{
-    position: "fixed",
-    top: 0,
-    left: 0,
-    bottom: 0,
-    width: 260,
-    background: "#111827",
-    color: "#ffffff",
-    padding: "24px 12px",
-    boxSizing: "border-box",
-    overflowY: "auto",
-    zIndex: 100
-  }}
->
-  <div style={{ padding: "0 12px 28px" }}>
-    <h2 style={{ margin: 0, fontSize: 25 }}>
-      GastroPilot{" "}
-      <span style={{ color: "#22c55e" }}>AI</span>
-    </h2>
-
-    <p style={{ fontSize: 11, color: "#cbd5e1" }}>
-      Bestell-, Küchen- & Managementsystem
-    </p>
-  </div>
-
-  <nav>
-    {menuItems
-      .filter(item =>
-        restaurantRole === "admin" ||
-        !["devices", "settings", "users", "profile"].includes(item.id)
-      )
-      .map(item => (
-        <button
-          key={item.id}
-          type="button"
-          onClick={() => setActiveSection(item.id)}
-          style={{
-            display: "block",
-            width: "100%",
-            padding: "15px 14px",
-            marginBottom: 6,
-            border: "none",
-            borderRadius: 8,
-            textAlign: "left",
-            fontSize: 16,
-            fontWeight: 500,
-            cursor: "pointer",
-            color: "#ffffff",
-            background:
-              activeSection === item.id
-                ? "#15803d"
-                : "transparent"
-          }}
-        >
-          {item.label}
-        </button>
-      ))}
-  </nav>
-</aside>
-      <header className="adminHeader">
-        <div className="restaurantInfo">
-        <div style={{
-  display: "flex",
-  alignItems: "center",
-  gap: 14
-}}>
-  {logoUrl && (
-    <img
-      src={logoUrl}
-      alt={`${restaurantName} Logo`}
-      style={{
-        width: 58,
-        height: 58,
-        objectFit: "contain",
-        borderRadius: "50%"
-      }}
-    />
-  )}
-
-  <div>
-    <h2 style={{
-      margin: 0,
-      fontSize: 26,
-      fontWeight: 700
-    }}>
-      {restaurantName}
-    </h2>
-
-    <p style={{
-      margin: "4px 0 0",
-      fontSize: 14,
-      color: "#64748b"
-    }}>
-      {restaurantRole === "admin"
-        ? "Restaurant Admin"
-        : "Restaurant Mitarbeiter"}
-    </p>
-  </div>
-</div>
-
-{restaurantRole === "admin" && (
-  <div style={{ marginTop: 10 }}>
-    <label
-      style={{
-        display: "inline-block",
-        background: "#166534",
-        color: "white",
-        padding: "8px 12px",
-        borderRadius: 6,
-        cursor: logoBusy ? "not-allowed" : "pointer",
-        fontSize: 13
-      }}
-    >
-      {logoBusy
-        ? "Bitte warten..."
-        : logoUrl
-          ? "Logo ändern"
-          : "Logo hochladen"}
-
-      <input
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        onChange={uploadLogo}
-        disabled={logoBusy}
-        style={{ display: "none" }}
-      />
-    </label>
-
-    {logoUrl && (
-      <button
-        type="button"
-        onClick={removeLogo}
-        disabled={logoBusy}
-        style={{
-          background: "#b91c1c",
-          color: "white",
-          border: "none",
-          borderRadius: 6,
-          padding: "8px 12px",
-          marginLeft: 6,
-          cursor: "pointer"
-        }}
-      >
-        Logo entfernen
-      </button>
-    )}
-
-    {logoError && (
-      <p role="alert" style={{ color: "red" }}>
-        {logoError}
-      </p>
-    )}
-  </div>
-)}
-          {restaurantRole === "admin" && (
-    <div style={{ marginTop: 15 }}>
-        <label>
-            Hintergrundfarbe
-            <input
-                type="color"
-                value={headerColor}
-                disabled={colorBusy}
-                onChange={e => {
-                    setHeaderColor(e.target.value);
-                    setColorMessage("");
-                }}
-                style={{
-                    marginLeft: 10,
-                    cursor: "pointer"
-                }}
-            />
-        </label>
-
-        <button
-            type="button"
-            onClick={saveHeaderColor}
-            disabled={colorBusy}
-            style={{
-                background: "#166534",
-                color: "white",
-                border: "none",
-                borderRadius: 6,
-                padding: "8px 12px",
-                marginLeft: 8,
-                cursor: "pointer"
-            }}
-        >
-            {colorBusy ? "Bitte warten..." : "Farbe speichern"}
-        </button>
-
-        {colorMessage && (
-            <p role="status">{colorMessage}</p>
-        )}
-    </div>
-)}
-          <p>Angemeldet als: {userEmail}</p>
-        </div>
-        <div className="orderCounter" aria-live="polite">
-          <div>Bestellungen</div>
-          <strong>{orders.length}</strong>
-        </div>
-        <div className="adminActions">
-          <a href="/admin/menu" className="menuButton">
-            Speisekarte verwalten
-          </a>
-        {restaurantRole === "admin" && (
-  <a href="/admin/settings" className="menuButton">
-    Restaurant-Einstellungen
-  </a>
-)}
-          <button className="refreshButton"
-            onClick={() => loadOrders(restaurantId)}
-            disabled={loading || busy || !restaurantId}>
-            Aktualisieren
-          </button>
-          <button className="logoutButton" onClick={logout}>
-            Abmelden
-          </button>
-          <button className="resetButton" onClick={resetOrders}
-            disabled={loading || busy || !restaurantId}>
-            Bestellungen zurücksetzen
-          </button>
-        </div>
-        <style jsx>{`
-          .adminHeader {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 20px;
-  padding: 16px 24px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  margin-bottom: 24px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
-}
-          .restaurantInfo { min-width: 0; overflow-wrap: anywhere; }
-          .restaurantInfo h1 { font-size: 28px; margin: 0 0 10px; }
-          .restaurantInfo h2 { font-size: 20px; margin: 0; }
-          .restaurantInfo p { font-size: 12px; }
-          .orderCounter { text-align: center; font-size: 24px; font-weight: bold; }
-          .orderCounter strong { display: block; font-size: 64px; color: #166534; }
-          .adminActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-          .adminActions button, .adminActions a {
-            display: flex; align-items: center; justify-content: center;
-            padding: 12px 8px; border: none; border-radius: 8px;
-            color: white; font-size: 13px; font-weight: bold;
-            text-align: center; text-decoration: none; cursor: pointer;
-            overflow-wrap: anywhere; min-height: 44px; box-sizing: border-box;
-          }
-          .menuButton { background: #166534; }
-          .refreshButton { background: #2563eb; }
-          .logoutButton { background: #475569; }
-          .resetButton { background: #b91c1c; }
-          .adminActions button:disabled { opacity: .5; cursor: not-allowed; }
-          @media (max-width: 760px) {
-            .adminHeader { grid-template-columns: 1fr; text-align: center; }
-          }
-        `}</style>
-      </header>
+    <main className="gp-shell">
+      <aside className="gp-sidebar">
+        <div className="gp-brand"><GPIcon name="chef"/><strong>GastroPilot <span>AI</span></strong></div>
+        <p className="gp-tagline">Bestell-, Küchen- & Managementsystem</p>
+        <nav>{menuItems.filter(item => restaurantRole === "admin" || !["devices","settings","users","profile"].includes(item.id)).map(item => (
+          <button key={item.id} type="button" aria-current={activeSection === item.id ? "page" : undefined} className={activeSection === item.id ? "gp-selected" : ""} onClick={() => setActiveSection(item.id)}><GPIcon name={item.id}/>{item.label}{item.id === "orders" && orders.some(o => o.status === "Neu") && <span className="gp-badge">{orders.filter(o => o.status === "Neu").length}</span>}</button>
+        ))}</nav>
+      </aside>
+      <div className="gp-work">
+        <header className="gp-header">
+          <div className="gp-identity">{logoUrl ? <img src={logoUrl} alt={`${restaurantName} Logo`}/> : <GPIcon name="profile"/>}<div><strong>{restaurantName}</strong><small>{restaurantRole === "admin" ? "Restaurant Admin" : "Restaurant Mitarbeiter"}</small></div></div>
+          <div className="gp-actions"><button className="gp-plain" aria-label="Neue Bestellungen anzeigen" onClick={() => setActiveSection("orders")}><GPIcon name="bell"/>{orders.filter(o => o.status === "Neu").length || ""}</button><details><summary>{restaurantName}</summary><p>{userEmail}</p><button onClick={logout}>Abmelden</button></details></div>
+        </header>
+        <div className="gp-content">
 {activeSection === "overview" && (
   <section>
     <h1 style={{ fontSize: 28, marginBottom: 8 }}>
@@ -872,7 +626,7 @@ async function removeLogo() {
 )}
     {activeSection === "orders" && (
   <>
-    <h2>Bestellverwaltung</h2>
+    <div className="gp-title"><h2>Bestellverwaltung</h2><div className="gp-actions"><button onClick={() => loadOrders(restaurantId)} disabled={loading || busy}>Aktualisieren</button><button className="gp-danger" onClick={resetOrders} disabled={loading || busy}>Bestellungen zurücksetzen</button></div></div>
 
       <div style={{
         marginTop: 20,
@@ -1050,6 +804,131 @@ async function removeLogo() {
       ))}
   </>
 )}
+{activeSection === "profile" && restaurantRole === "admin" && <section className="gp-card"><h1>Restaurant-Profil</h1><p>{restaurantName}</p>{restaurantRole === "admin" && (
+  <div style={{ marginTop: 10 }}>
+    <label
+      style={{
+        display: "inline-block",
+        background: "#166534",
+        color: "white",
+        padding: "8px 12px",
+        borderRadius: 6,
+        cursor: logoBusy ? "not-allowed" : "pointer",
+        fontSize: 13
+      }}
+    >
+      {logoBusy
+        ? "Bitte warten..."
+        : logoUrl
+          ? "Logo ändern"
+          : "Logo hochladen"}
+
+      <input
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        onChange={uploadLogo}
+        disabled={logoBusy}
+        style={{ display: "none" }}
+      />
+    </label>
+
+    {logoUrl && (
+      <button
+        type="button"
+        onClick={removeLogo}
+        disabled={logoBusy}
+        style={{
+          background: "#b91c1c",
+          color: "white",
+          border: "none",
+          borderRadius: 6,
+          padding: "8px 12px",
+          marginLeft: 6,
+          cursor: "pointer"
+        }}
+      >
+        Logo entfernen
+      </button>
+    )}
+
+    {logoError && (
+      <p role="alert" style={{ color: "red" }}>
+        {logoError}
+      </p>
+    )}
+  </div>
+)}
+          {restaurantRole === "admin" && (
+    <div style={{ marginTop: 15 }}>
+        <label>
+            Hintergrundfarbe
+            <input
+                type="color"
+                value={headerColor}
+                disabled={colorBusy}
+                onChange={e => {
+                    setHeaderColor(e.target.value);
+                    setColorMessage("");
+                }}
+                style={{
+                    marginLeft: 10,
+                    cursor: "pointer"
+                }}
+            />
+        </label>
+
+        <button
+            type="button"
+            onClick={saveHeaderColor}
+            disabled={colorBusy}
+            style={{
+                background: "#166534",
+                color: "white",
+                border: "none",
+                borderRadius: 6,
+                padding: "8px 12px",
+                marginLeft: 8,
+                cursor: "pointer"
+            }}
+        >
+            {colorBusy ? "Bitte warten..." : "Farbe speichern"}
+        </button>
+
+        {colorMessage && (
+            <p role="status">{colorMessage}</p>
+        )}
+    </div>
+)}
+</section>}
+{activeSection === "menu" && <section className="gp-card"><h1>Speisekarte</h1><a className="gp-link" href="/admin/menu">Speisekarte verwalten</a></section>}
+{activeSection === "settings" && restaurantRole === "admin" && <section className="gp-card"><h1>Einstellungen</h1><a className="gp-link" href="/admin/settings">Restaurant-Einstellungen öffnen</a></section>}
+{["analytics","users","support"].includes(activeSection) && <section className="gp-card"><h1>{menuItems.find(i => i.id === activeSection)?.label}</h1><p>Dieses Modul ist noch nicht verfügbar.</p></section>}
+        </div>
+      </div>
+      <style jsx global>{`
+        .gp-shell{min-height:100vh;background:#f4f6f8;color:#172033;font:16px Arial,sans-serif;display:grid;grid-template-columns:286px minmax(0,1fr);margin:-8px}
+        .gp-shell *{box-sizing:border-box}
+        .gp-sidebar{background:#111827;color:white;padding:22px 10px;position:sticky;top:0;height:100vh;overflow:auto}
+        .gp-brand{display:flex;align-items:center;gap:10px;padding:0 10px;font-size:25px;white-space:nowrap}
+        .gp-brand svg{width:38px;height:38px;flex-shrink:0}.gp-brand span{color:#22a34a}
+        .gp-tagline{font-size:12px;text-align:center;margin:5px 0 30px;color:#e2e8f0}
+        .gp-sidebar nav{display:flex;flex-direction:column;gap:5px;min-height:calc(100% - 100px)}
+        .gp-sidebar nav button{display:flex;align-items:center;gap:16px;width:100%;padding:14px 16px;text-align:left;color:white;background:transparent;border:0;border-radius:9px;font:inherit;cursor:pointer}
+        .gp-sidebar nav button:last-child{margin-top:auto;border-top:1px solid #344052}
+        .gp-sidebar nav button:hover,.gp-sidebar nav .gp-selected{background:#15803d}
+        .gp-badge{margin-left:auto;background:#dc2626;border-radius:20px;padding:3px 8px}
+        .gp-work{min-width:0}.gp-header{min-height:80px;background:white;border-bottom:1px solid #dbe0e6;padding:10px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+        .gp-identity{display:flex;align-items:center;gap:14px}.gp-identity img{width:56px;height:56px;object-fit:contain;border-radius:50%}.gp-identity strong{font-size:25px}.gp-identity small{display:block;margin-top:4px;color:#475569}
+        .gp-content{padding:24px 26px}.gp-content h1{font-size:30px;margin:0 0 8px}.gp-content h2{margin-top:0}.gp-content p{line-height:1.45}
+        .gp-title{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px}.gp-title p{margin:4px 0;color:#475569}
+        .gp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px;margin-bottom:16px}
+        .gp-card{background:white;border:1px solid #d8dee5;border-radius:12px;padding:20px;margin-bottom:16px;box-shadow:0 2px 5px #00000008}.gp-card h3{margin-top:0}.gp-number{font-size:30px;color:#15803d}
+        .gp-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.gp-content button,.gp-header button,.gp-link{background:#087d27;color:white;border:0;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer;text-decoration:none}.gp-content button:disabled{opacity:.5;cursor:not-allowed}
+        .gp-content .gp-danger{background:white;color:#b91c1c;border:1px solid #b91c1c}.gp-header .gp-plain{background:transparent;color:#172033;display:flex;align-items:center;gap:5px}.gp-header details{position:relative}.gp-header details[open]{background:white;padding:10px;border:1px solid #ddd;border-radius:8px}.gp-header summary{cursor:pointer}
+        .gp-table{overflow-x:auto;padding:0}.gp-table h3,.gp-table>p{padding:16px;margin:0}.gp-table table{width:100%;border-collapse:collapse;text-align:left}.gp-table th{background:#edf0f4}.gp-table th,.gp-table td{padding:14px;border-top:1px solid #e2e8f0}.gp-table td svg{vertical-align:middle}.gp-green{color:#15803d;font-weight:bold}
+        .gp-overlay{position:fixed;inset:0;z-index:200;background:#0005;display:grid;place-items:center;padding:16px}.gp-dialog{background:white;border-radius:14px;padding:26px;max-width:540px;width:100%;box-shadow:0 12px 40px #0003}.gp-code{display:block;background:#dcfce7;padding:16px;font-size:24px;overflow-wrap:anywhere;border-radius:8px}
+        @media(max-width:850px){.gp-shell{grid-template-columns:1fr}.gp-sidebar{position:static;height:auto}.gp-sidebar nav{display:flex;flex-direction:row;overflow:auto;min-height:0}.gp-sidebar nav button{width:auto;white-space:nowrap}.gp-sidebar nav button:last-child{margin-top:0;border:0}.gp-tagline{margin-bottom:10px}.gp-header,.gp-title{flex-wrap:wrap}.gp-content{padding:16px}}
+      `}</style>
     </main>
   );
 }
