@@ -45,7 +45,73 @@ const [pdfFrom, setPdfFrom] = useState("");
 const [pdfTo, setPdfTo] = useState("");
 const [pdfLoading, setPdfLoading] = useState(false);
 const [pdfError, setPdfError] = useState("");
+const [showLicenses, setShowLicenses] = useState(false);
+const [licenseRestaurantId, setLicenseRestaurantId] = useState("");
+const [licenses, setLicenses] = useState([]);
+const [licensesLoading, setLicensesLoading] = useState(false);
+const [licensesError, setLicensesError] = useState("");
+  async function loadLicenses(restaurantId) {
+  if (!authorized || licensesLoading) return;
 
+  setLicenseRestaurantId(restaurantId);
+  setLicenses([]);
+  setLicensesError("");
+
+  if (!restaurantId) return;
+
+  setLicensesLoading(true);
+
+  try {
+    const { data, error } =
+      await supabase.auth.getSession();
+
+    if (error || !data.session) {
+      window.location.replace("/super-admin/login");
+      return;
+    }
+
+    const response = await fetch(
+      `/api/super-admin/licenses?restaurant_id=${encodeURIComponent(restaurantId)}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${data.session.access_token}`
+        },
+        cache: "no-store"
+      }
+    );
+
+    if (response.status === 401) {
+      window.location.replace("/super-admin/login");
+      return;
+    }
+
+    if (response.status === 403) {
+      setAuthorized(false);
+      setError("Kein Zugriff");
+      return;
+    }
+
+    const result = await response.json();
+
+    if (
+      !response.ok ||
+      result.success !== true ||
+      !Array.isArray(result.licenses)
+    ) {
+      throw new Error(
+        result.error || "Lizenzen konnten nicht geladen werden."
+      );
+    }
+
+    setLicenses(result.licenses);
+
+  } catch (err) {
+    setLicensesError(err.message);
+  } finally {
+    setLicensesLoading(false);
+  }
+}
 async function downloadStatisticsPDF() {
   if (!authorized || !selectedRestaurantId || pdfLoading) return;
   setPdfError("");
@@ -587,6 +653,7 @@ if (restaurantResponse.ok && restaurantResult.success === true) {
           "Restaurant hinzufügen",
           "Benutzer verwalten",
           "Abonnements",
+          "Lizenzen & Module",
           "Statistiken",
           "Systemeinstellungen"
         ].map((item) => (
@@ -796,7 +863,97 @@ if (restaurantResponse.ok && restaurantResult.success === true) {
   )}
 </> 
 ) : (
-  item === "Statistiken" ? (
+ item === "Lizenzen & Module" ? (
+  <>
+    <button
+      type="button"
+      style={buttonStyle}
+      disabled={restaurantLoading || licensesLoading}
+      onClick={() => {
+        setShowLicenses(true);
+        setLicenseRestaurantId("");
+        setLicenses([]);
+        setLicensesError("");
+        loadRestaurants();
+      }}
+    >
+      Lizenzen anzeigen
+    </button>
+
+    {showLicenses && (
+      <div style={{ marginTop: "15px" }}>
+        <select
+          value={licenseRestaurantId}
+          disabled={restaurantLoading || licensesLoading || !!restaurantError}
+          onChange={(e) => loadLicenses(e.target.value)}
+          style={{
+            width: "100%",
+            padding: "10px",
+            borderRadius: "8px"
+          }}
+        >
+          <option value="">Restaurant auswählen</option>
+
+          {restaurants.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+
+        {restaurantLoading && <p>Restaurants werden geladen...</p>}
+        {restaurantError && <p role="alert">{restaurantError}</p>}
+        {licensesLoading && <p>Lizenzen werden geladen...</p>}
+
+        {licensesError && (
+          <p role="alert" style={{ color: "#dc2626" }}>
+            {licensesError}
+          </p>
+        )}
+
+        {licenses.map((license) => (
+          <div
+            key={license.module_key}
+            style={{
+              background: "#f1f5f9",
+              padding: "15px",
+              borderRadius: "10px",
+              marginTop: "12px"
+            }}
+          >
+            <h4>
+              {license.module_key === "kitchen"
+                ? "Küchenmonitor"
+                : license.module_key === "pickup"
+                ? "Abholmonitor"
+                : license.module_key}
+            </h4>
+
+            <p>
+              Status:{" "}
+              <strong style={{
+                color: license.enabled
+                  ? "#15803d"
+                  : "#dc2626"
+              }}>
+                {!license.configured
+                  ? "Nicht konfiguriert"
+                  : license.enabled
+                  ? "Aktiv"
+                  : "Inaktiv"}
+              </strong>
+            </p>
+
+            <p>Bildschirm-Limit: {license.screen_limit}</p>
+            <p>Verwendet: {license.used_screens}</p>
+            <p>Verbleibend: {license.remaining_screens}</p>
+          </div>
+        ))}
+      </div>
+    )}
+  </>
+) :
+   item === "Statistiken" ? (
   <>
     <button
       style={buttonStyle}
